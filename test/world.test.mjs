@@ -1,0 +1,135 @@
+// Rules, reachability, saving and frame-rate independence, run with `node --test`.
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { makeGame, advance, rebuildNetwork, journeyStats } from '../game/src/play/game.js';
+import { PLACES, BRIDGE_SITES, WADE_DEPTH, placeById } from '../game/src/data/places.js';
+import { groundAt } from '../game/src/play/groundRules.js';
+import { serialize, restore, packGrid, unpackGrid } from '../game/src/play/save.js';
+import { linkKey, CAIRN_STONES } from '../game/src/world/settlements.js';
+import { FOLK } from '../game/src/data/folk.js';
+
+const base = makeGame();
+const fresh = () => makeGame(base.terrain);
+const idle = () => ({ fwd: 0, side: 0, run: false, hold: false, camYaw: 0, pressed: {} });
+
+/** 8 m grid flood over ground a walker can cross; bridges as the game state says. */
+function walkableFrom(g, x, z) {
+  const C = 8, N = 256, seen = new Uint8Array(N * N), q = [[Math.floor(x / C), Math.floor(z / C)]];
+  seen[q[0][1] * N + q[0][0]] = 1;
+  while (q.length) {
+    const [i, j] = q.pop();
+    for (const [di, dj] of [[1, 0], [-1, 0], [0, 1], [0, -1], [1, 1], [-1, -1], [1, -1], [-1, 1]]) {
+      const ni = i + di, nj = j + dj;
+      if (ni < 3 || nj < 3 || ni > N - 4 || nj > N - 4 || seen[nj * N + ni]) continue;
+      const ax = (i + 0.5) * C, az = (j + 0.5) * C, bx = (ni + 0.5) * C, bz = (nj + 0.5) * C, l = Math.hypot(bx - ax, bz - az);
+      let ok = true;
+      for (let s = 0; s < l && ok; s += 2) ok = !groundAt(g, ax + (bx - ax) * s / l, az + (bz - az) * s / l, (bx - ax) / l, (bz - az) / l, 'walk', 0).blocked;
+      if (!ok) continue;
+      seen[nj * N + ni] = 1; q.push([ni, nj]);
+    }
+  }
+  return (px, pz) => { for (let dj = -2; dj <= 2; dj++) for (let di = -2; di <= 2; di++) if (seen[(Math.floor(pz / C) + dj) * N + Math.floor(px / C) + di]) return true; return false; };
+}
+
+test('every place stands on dry ground', () => {
+  for (const p of PLACES) {
+    assert.ok(Number.isFinite(base.terrain.heightAt(p.x, p.z)), p.id);
+    assert.ok(base.terrain.waterDepthAt(p.x, p.z) < 0.05, `${p.id} is under water`);
+  }
+});
+
+test('the fells are closed until Skell Bridge is built, then every place can be reached on foot', () => {
+  const g = fresh();
+  let reach = walkableFrom(g, g.player.x, g.player.z);
+  const south = PLACES.filter((p) => p.region !== 'fells');
+  for (const p of south) assert.ok(reach(p.x, p.z), `${p.id} unreachable before bridges`);
+  assert.ok(!reach(placeById('scarhold').x, placeById('scarhold').z), 'Scarhold should need the Skell bridge');
+  for (const s of BRIDGE_SITES) g.S.bridges[s.id] = 1;
+  reach = walkableFrom(g, g.player.x, g.player.z);
+  for (const p of PLACES) assert.ok(reach(p.x, p.z), `${p.id} unreachable with bridges`);
+});
+
+test('fords are wadeable and the deep Wend is not', () => {
+  const T = base.terrain;
+  assert.ok(T.waterDepthAt(700, 1080) < WADE_DEPTH && T.waterDepthAt(700, 1080) > 0.05);
+  assert.ok(T.waterDepthAt(1000, 1036) > WADE_DEPTH);
+});
+
+test('roads are faster than bog, and the pony gains most on road', () => {
+  const g = fresh();
+  const plain = groundAt(g, 1000, 1700, 1, 0, 'pony', 0).factor;
+  g.wear.trace(990, 1700, 1020, 1700, 3, 400, 255);
+  assert.ok(groundAt(g, 1000, 1700, 1, 0, 'pony', 0).factor > plain * 1.5);
+  let bogPt = null;
+  for (let x = 1500; x < 1900 && !bogPt; x += 4) for (let z = 1200; z < 1600 && !bogPt; z += 4) if (g.terrain.bogAt(x, z) > 0.8 && !g.terrain.waterDepthAt(x, z)) bogPt = [x, z];
+  assert.ok(bogPt, 'the fen has bog');
+  assert.ok(groundAt(g, bogPt[0], bogPt[1], 1, 0, 'walk', 0).factor < 0.7);
+});
+
+test('walking once from Wendlow to the Kettle Stones joins them, and travellers come', () => {
+  const g = fresh();
+  const a = placeById('wendlow'), b = placeById('kettle');
+  g.wear.trace(a.x, a.z, b.x, b.z, 1.5, 22.5 * 4.3 / 4.3, 255); // one pass at walking pace
+  g.S.visited.kettle = true;
+  rebuildNetwork(g);
+  assert.ok(g.S.links[linkKey('wendlow', 'kettle')], 'link made');
+  const input = idle();
+  for (let s = 0; s < 6 * 60; s++) advance(g, input, 1 / 60);
+  assert.ok(g.TR.list.length >= 1, 'travellers spawned');
+});
+
+test('a cairn takes five stones and lifts the mist around it', () => {
+  const g = fresh();
+  const p = placeById('kettle');
+  Object.assign(g.player, { x: p.x + 5, z: p.z });
+  const input = { ...idle(), hold: true };
+  for (let s = 0; s < 6 * 60; s++) advance(g, input, 1 / 60);
+  assert.equal(g.S.cairns.kettle, CAIRN_STONES);
+  assert.ok(g.fog.at(p.x + 140, p.z) > 0.9);
+});
+
+test('60 Hz and 144 Hz frames move the walker the same distance', () => {
+  const run = (hz) => {
+    const g = fresh(); const input = { ...idle(), fwd: 1 };
+    const x0 = g.player.x, z0 = g.player.z;
+    for (let f = 0; f < 3 * hz; f++) advance(g, input, 1 / hz);
+    return Math.hypot(g.player.x - x0, g.player.z - z0);
+  };
+  const d60 = run(60), d144 = run(144);
+  assert.ok(d60 > 5, `walked ${d60}`);
+  assert.ok(Math.abs(d60 - d144) / d60 < 0.02, `${d60} vs ${d144}`);
+});
+
+test('a one-frame key press is seen once at any frame rate', () => {
+  for (const hz of [60, 144]) {
+    const g = fresh(); const input = { ...idle(), pressed: { mount: true } };
+    g.player.pony.x = g.player.x + 1; g.player.pony.z = g.player.z;
+    for (let f = 0; f < 3; f++) advance(g, input, 1 / hz);
+    assert.equal(g.player.mounted, true, `${hz} Hz`);
+  }
+});
+
+test('the save restores the worn ground, mist and progress', () => {
+  const g = fresh();
+  g.wear.trace(1000, 1700, 1100, 1600, 2, 300, 255);
+  g.fog.reveal(1500, 1500, 100);
+  g.S.cairns.wendlow = 3; g.found.c0_0 = true; g.player.x = 1234;
+  const text = serialize(g);
+  const h = fresh();
+  assert.ok(restore(h, text, () => rebuildNetwork(h)));
+  assert.deepEqual(h.wear.grid, g.wear.grid);
+  assert.deepEqual(h.fog.grid, g.fog.grid);
+  assert.equal(h.S.cairns.wendlow, 3); assert.equal(h.player.x, 1234); assert.ok(h.found.c0_0);
+  const z = new Uint8Array(1000); z[5] = 9; const back = new Uint8Array(1000);
+  assert.ok(unpackGrid(packGrid(z), back)); assert.deepEqual(back, z);
+});
+
+test('content counts: 30 places in 6 regions, 30+ tasks, 8+ traveller types, 48 curios', () => {
+  const g = fresh();
+  assert.equal(PLACES.length, 30);
+  assert.ok(g.tasks.length >= 30, `${g.tasks.length} tasks`);
+  assert.ok(FOLK.length >= 8);
+  assert.equal(g.curios.length, 48);
+  assert.equal(new Set(g.tasks.map((t) => t.id)).size, g.tasks.length);
+  assert.ok(journeyStats(g).places === 30);
+});
