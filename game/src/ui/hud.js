@@ -24,9 +24,12 @@ export function makeHud(canvas, g) {
 /** Match the HUD canvas to the window. */
 export function fitCanvas(H, w, h) { if (H.canvas.width !== w || H.canvas.height !== h) { H.canvas.width = w; H.canvas.height = h; } }
 
+/** 'bold 12' or 14 → a Georgia font a size up, never lighter than semibold, for legibility over the land. */
+export const font = (f) => { const [, st, n] = String(f).match(/^(\D*?)\s*(\d+)$/); return `${st.includes('italic') ? 'italic ' : ''}${st.includes('bold') ? 'bold' : 600} ${+n + 1}px Georgia, serif`; };
+
 /** Georgia text in font `f` ('bold 12'), cut to `max` px with an ellipsis. */
 export function text(ctx, s, x, y, f, fill, align = 'left', max = 0) {
-  ctx.font = `${f}px Georgia, serif`; ctx.fillStyle = fill; ctx.textAlign = align;
+  ctx.font = font(f); ctx.fillStyle = fill; ctx.textAlign = align;
   if (max && ctx.measureText(s).width > max) { while (s.length > 4 && ctx.measureText(s + '…').width > max) s = s.slice(0, -1); s += '…'; }
   ctx.fillText(s, x, y);
 }
@@ -60,6 +63,13 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
     text(ctx, `TASK · ${task.kind.toUpperCase()}`, 26, 31, 'bold 12', RED);
     text(ctx, task.text, 26, 54, 16, INK, 'left', 316);
     text(ctx, dist < 40 ? 'here' : `${Math.round(dist)} m ${compassWord(dx, dz)}`, 342, 31, 12, 'rgba(43,29,16,0.75)', 'right');
+    // the distance also hangs in the world, just over the gold marker
+    const m = cam.markerAt, v = cam.vp, cw = m && v[3] * m[0] + v[7] * m[1] + v[11] * m[2] + v[15];
+    if (cw > 0) {
+      const sx = ((v[0] * m[0] + v[4] * m[1] + v[8] * m[2] + v[12]) / cw * 0.5 + 0.5) * W, sy = (0.5 - (v[1] * m[0] + v[5] * m[1] + v[9] * m[2] + v[13]) / cw * 0.5) * Hh - 14;
+      const label = `${Math.round(dist)} m`; ctx.font = font('bold 13'); const lw = ctx.measureText(label).width + 14;
+      if (sy > 90) { panel(ctx, sx - lw / 2, sy - 16, lw, 21, 10); text(ctx, label, sx, sy, 'bold 13', INK, 'center'); }
+    }
     if (stones) {
       const n = g.S.cairns[id] || 0;
       for (let i = 0; i < CAIRN_STONES; i++) { ctx.fillStyle = i < n ? INK : 'rgba(43,29,16,0.2)'; ctx.beginPath(); ctx.arc(31 + i * 15, 70, 5, 0, 7); ctx.fill(); }
@@ -74,11 +84,11 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   ctx.restore();
   ctx.strokeStyle = 'rgba(60,40,20,0.8)'; ctx.lineWidth = 3; ctx.beginPath(); ctx.arc(mx, my, R, 0, 7); ctx.stroke();
   text(ctx, 'N', mx, my - R + 13, 'bold 12', INK, 'center');
-  text(ctx, 'M · map', mx, my + R + 13, 10, INK, 'center');
+  panel(ctx, mx - 30, my + R + 2, 60, 17, 8); text(ctx, 'M · map', mx, my + R + 15, 'bold 10', INK, 'center');
   // walker panel
   panel(ctx, 14, Hh - 80, 220, 66);
   text(ctx, p.mounted ? 'RIDING BURR' : 'ON FOOT', 25, Hh - 62, 'bold 11', INK);
-  text(ctx, `${p.ground} · ${(p.speed * 3.6).toFixed(0)} km/h`, 108, Hh - 62, 11, 'rgba(43,29,16,0.8)');
+  text(ctx, `${p.ground} · ${(p.speed * 3.6).toFixed(0)} km/h`, 222, Hh - 62, 11, 'rgba(43,29,16,0.8)', 'right');
   ctx.fillStyle = 'rgba(43,29,16,0.18)'; ctx.fillRect(25, Hh - 54, 198, 6);
   ctx.fillStyle = p.stamina < 0.25 ? RED : '#5d7a3a'; ctx.fillRect(25, Hh - 54, 198 * p.stamina, 6);
   text(ctx, 'stamina', 183, Hh - 54 + 6 + 9, 9, 'rgba(43,29,16,0.55)');
@@ -89,7 +99,7 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
     ['travellers', st.travellers], ['curios', `${st.found}/${st.curios}`], ['tasks', `${st.tasksDone}/${st.tasks}`]];
   const sk = items.slice(1).join(); if (H.sk !== sk) { if (H.sk) H.st = g.time; H.sk = sk; }
   ctx.globalAlpha = Math.max(0, Math.min(1, 5 - g.time + (H.st ?? -9)));
-  ctx.font = '11px Georgia, serif';
+  ctx.font = font(11);
   const sw = items.reduce((a, [k, v]) => a + ctx.measureText(`${k} ${v}`).width + 18, 0);
   let x = (W - sw) / 2;
   panel(ctx, x - 8, Hh - 32, sw + 4, 20, 10);
@@ -102,7 +112,7 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   // one message at a time: the latest one whose turn has come (say() queues them)
   const m = g.messages.filter((q) => q.t <= g.time && g.time - q.t < 6).pop();
   if (m) {
-    ctx.globalAlpha = Math.min(1, (6 - (g.time - m.t)) / 1.2); ctx.font = 'italic 14px Georgia, serif';
+    ctx.globalAlpha = Math.min(1, (6 - (g.time - m.t)) / 1.2); ctx.font = font('italic 14');
     const tw = ctx.measureText(m.text).width;
     panel(ctx, (W - tw) / 2 - 12, 62, tw + 24, 24, 12);
     text(ctx, m.text, (W - tw) / 2, 79, 'italic 14', INK); ctx.globalAlpha = 1;
@@ -120,7 +130,7 @@ function compass(ctx, g, cam, task, W) {
   const used = [];
   [['S', 0], ['E', Math.PI / 2], ['N', Math.PI], ['W', -Math.PI / 2]].forEach(([t, b]) => { const x = toX(b); if (x !== null) { text(ctx, t, x, y + 2, 'bold 12', t === 'N' ? RED : INK, 'center'); used.push([x - 7, x + 7, 0]); } });
   const p = g.player, tid = task && task.id.split(':')[1];
-  ctx.font = '10px Georgia, serif'; ctx.textAlign = 'center';
+  ctx.font = font(10); ctx.textAlign = 'center';
   // task first, then unvisited, then nearer; overlapping labels drop
   const near = PLACES.map((pl) => ({ pl, d: Math.hypot(pl.x - p.x, pl.z - p.z) }))
     .filter(({ pl, d }) => d <= 900 && d >= 30 && !(g.fog.at(pl.x, pl.z) < 0.3 && d > 420))

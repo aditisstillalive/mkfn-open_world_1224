@@ -178,7 +178,7 @@ export function buildFords(fords, terrain, geo) {
 
 /** How much each landmark kind is enlarged, so it reads from across the upland. */
 export const LANDMARK_SCALE = { village: 1, greattree: 1.9, windmill: 2, stones: 1.6, arch: 2.2, belltower: 2, beacon: 1.8, stilthut: 1.6,
-  obelisk: 2, barrow: 1.4, tower: 3, shrine: 1.8, lighthouse: 2.3, summit: 2 };
+  obelisk: 2, barrow: 1.4, tower: 3.6, shrine: 1.8, lighthouse: 2.3, summit: 2 };
 
 /** Model of a place of the given kind; `level` grows a village with its links. */
 export function buildPlace(place, level = 0) {

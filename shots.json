@@ -2,5 +2,5 @@
   { "name": "1-cover.jpg", "query": "?shot=cover" },
   { "name": "2-map.jpg", "query": "?shot=map" },
   { "name": "3-ford.jpg", "query": "?shot=ford" },
-  { "name": "4-night.jpg", "query": "?shot=night" }
+  { "name": "4-lookout.jpg", "query": "?shot=lookout" }
 ]

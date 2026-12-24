@@ -1,7 +1,8 @@
 // Screenshot scenarios (?shot=name&hour=&weather=&cam=k:v,…): a journey replayed through the game's own rules.
 import { lookoutPose, makeCamera, stepCamera } from './play/camera.js';
 import { placeById } from './data/places.js';
-import { rebuildNetwork, stackStone, notice } from './play/game.js';
+import { rebuildNetwork, stackStone, notice, advance } from './play/game.js';
+import { ROAD } from './world/wear.js';
 import { sightRadius } from './world/fogOfWar.js';
 import { stepTravellers, spawnOn } from './world/travellers.js';
 import { pathLength } from './world/roadNetwork.js';
@@ -48,6 +49,7 @@ function replayJourney(g, legs, opts = {}) {
   g.legLines = legs.map((leg) => walkLeg(g, leg, rng));
   g.player.distance = g.legLines.reduce((m, l) => m + pathLength(l), 0);
   for (const id of opts.cairns || []) { g.S.cairns[id] = CAIRN_STONES; const p = placeById(id); g.fog.reveal(p.x, p.z, 270); }
+  Object.assign(g.S.cairns, opts.stones);
   for (const b of ['wendbridge', ...(opts.bridges || [])]) g.S.bridges[b] = 0;
   stepBridges(g.S, 1000, g.wear, g.bridges);
   rebuildNetwork(g);
@@ -64,7 +66,13 @@ function replayJourney(g, legs, opts = {}) {
 // Each shot: sky, where the walker stands and faces, and the camera.
 const SHOTS = {
   // the look-out a finished cairn earns: the roads you made, threading the valley below
-  cover: { hour: 17.85, weather: 'fair', frontier: [{ route: [[1226, 1578], [1229, 1565]], passes: 2 }, { route: [[1229, 1565], [1233.6, 1552.3]], passes: 0.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 },
+  // riding your own trail onto the road it became, through Wendlow to the lit tower
+  cover: { hour: 7.3, weather: 'fair', frontier: [{ route: [[1185, 1615], [1150, 1626]], passes: 1 }, { route: [[1150, 1626], [1122, 1636]], passes: 2 },
+      { route: ['kettle', [1150, 1612], [1100, 1651], [1080, 1667], 'wendlow'], passes: 6 }, { route: ['wendlow', [880, 1712], [760, 1736], 'lookout'], passes: 6 }],
+    at: [1146, 1627.5], face: 'lookout', mounted: true, cam: { play: [0, 0.3, -3] }, stones: { lookout: 2 }, cue: true,
+    onLink: ['kettle|wendlow', 7, [1060, 1668], [['shepherd', 30, false], ['pedlar', 44, false], ['carter', 56, true], ['herbwife', 68, true]]],
+    cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe', 'oldthorn'], track: 'cairn:lookout' },
+  lookout: { hour: 17.85, weather: 'fair', frontier: [{ route: [[1226, 1578], [1229, 1565]], passes: 2 }, { route: [[1229, 1565], [1233.6, 1552.3]], passes: 0.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 },
       { route: ['wendlow', [880, 1712], [730, 1740], 'lookout'], passes: 6 }],
     at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.9, 1.3], ponyTurn: 0.9, lastStone: 'kettle', cam: {},
     onLink: ['kettle|wendlow', 7, [1233.6, 1552.3], [['pedlar', 35, true], ['herbwife', 46, false], ['carter', 72, false], ['shepherd', 80, true]]],
@@ -75,13 +83,15 @@ const SHOTS = {
     walkers: [['carter', 16, 1, -1.8], ['pedlar', 30, 1, 1.3], ['pilgrim', 50, -1, 0.6]],
     cairns: ['kettle', 'wendlow', 'millrise', 'oldthorn', 'heronpost', 'reedmere', 'chalkcombe'], track: 'reach:hollowarch' },
   ford: { hour: 16.4, weather: 'fair', frontier: { route: [[1000, 1112], [1060, 1098], [1120, 1074], [1162, 1056], [1166, 1000], [1210, 940], [1330, 822]], passes: 3 },
-    at: [1162.5, 1052], face: [1331, 821], mounted: true, cam: { play: [-0.27, 0.12, -3] },
+    at: [1162.5, 1052], face: [1331, 821], mounted: true, cam: { play: [2.5, 0.12, -3] },
     cairns: ['kettle', 'wendlow', 'twinfirs', 'millrise'], track: 'cairn:tarnby' },
   night: { hour: 21.6, weather: 'clear', onLeg: [0, 0.075, true], pony: [2.5, 2.5], cam: { play: [-0.1, 0.1, -1.5] },
     walkers: [['pilgrim', 10, 1, -1.4], ['lamplighter', 18, -1, 1.6], ['minstrel', 26, 1, 0.4], ['pilgrim', 34, -1, -1], ['pedlar', 22, 1, 3.2], ['herbwife', 30, -1, -3], ['messenger', 14, 1, 2.6], ['shepherd', 38, 1, 2.4]],
     cairns: ['wendlow', 'millrise', 'oldthorn', 'reedmere', 'kettle'], track: 'cairn:heronpost' },
   map: { hour: 15, weather: 'fair', at: [1010, 128], face: 'scarhold', map: true, ending: true, cam: { back: 9, up: 3, side: 0, lookUp: 2, fov: 1 },
     frontier: [
+      // a second way to Chalkcombe, by the arch: the map shows a choice
+      { route: ['wendlow', [900, 1800], 'hollowarch', [640, 1720], [500, 1610], 'chalkcombe'], passes: 2.5 },
       { route: ['reedmere', [1690, 1200], [1640, 1012], [1600, 880], 'tarnby'], passes: 3 },
       { route: ['tarnby', [1400, 650], 'fishershrine', [1200, 545], [1050, 528], [1000, 470], [995, 380], 'scarhold', [1000, 200], 'highcairn'], passes: 3 },
       { route: ['greywether', [520, 1070], [500, 930], 'heatherbield', [580, 860], 'peatmill', [820, 960], [930, 1000]], passes: 3 },
@@ -162,6 +172,14 @@ export function setupShot(g, name, over = {}) {
   g.tracked = s.track || null;
   // the game's own moments: the last stone on a cairn, then whatever the walker's place calls for
   if (s.lastStone) { g.S.cairns[s.lastStone] = CAIRN_STONES - 1; stackStone(g); }
+  // the path under the hooves is one stride from a road: one real frame of riding makes it one, and the game says so
+  if (s.cue) {
+    const p = g.player, ride = { fwd: 1, side: 0, run: false, hold: false, camYaw: 0, pressed: {} };
+    g.wear.stamp(p.x, p.z, 1.4, 255, ROAD - 1); g.messages = [];
+    const { heading, speed } = p;
+    for (let f = 0; f < 60 && !g.messages.length; f++) { advance(g, ride, 1 / 60); g.wear.stamp(p.x, p.z, 1.4, 255, ROAD - 1); }
+    Object.assign(p, { heading, speed });
+  }
   notice(g);
   // the game's own look-out camera, or behind the walker
   // the play camera, swung round and zoomed only as far as a player can (yaw from behind, pitch, wheel zoom)

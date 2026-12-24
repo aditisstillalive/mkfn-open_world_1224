@@ -224,12 +224,12 @@ export function drawFrame(R, g, cam, w, h) {
     }
   };
   // the task stands clear of the mist under a gold marker
-  const task = currentTask(g.tasks, g);
+  const task = currentTask(g.tasks, g); cam.vp = vp; cam.markerAt = null;
   for (const pl of PLACES) {
     const ground = T.heightAt(pl.x, pl.z), pm = placeModel(R, g, pl), aim = task && task.kind !== 'curio' && Math.hypot(task.x - pl.x, task.z - pl.z) < 30;
     const sc = LANDMARK_SCALE[pl.kind] || 1, mist = g.S.visited[pl.id] ? 0 : 0.75, village = pl.kind === 'village';
     if (inFrustum(pl.x, ground + 10 * sc, pl.z, 60 * sc)) { const M = mat4.trs(pl.x, ground, pl.z, 0, 0, sc); draw(pm.m, M, ground, aim ? 1 : mist); land.push(pm.m, M); }
-    if (aim) { const d = Math.hypot(pl.x - cam.eye[0], pl.z - cam.eye[2]); draw(R.marker, mat4.trs(pl.x, ground + pm.h * sc + 4 + d * 0.02, pl.z, g.time, 0, Math.max(0.8, d / 260)), -1e4, 1); }
+    if (aim) { const d = Math.hypot(pl.x - cam.eye[0], pl.z - cam.eye[2]), y = ground + pm.h * sc + 4 + d * 0.02; cam.markerAt = [pl.x, y + Math.max(0.8, d / 260) * 1.6, pl.z]; draw(R.marker, mat4.trs(pl.x, y, pl.z, g.time, 0, Math.max(0.8, d / 260)), -1e4, 1); }
     for (const q of pm.glow) addGlow(pl.x + q[0] * sc, ground + q[1] * sc, pl.z + q[2] * sc, q[3], q[4], q[5], q[6] * sc);
     if (pl.kind === 'windmill') draw(R.sails, mat4.trs(pl.x, ground + 12.9 * sc, pl.z + 3.75 * sc, 0, 0, sc, g.time * 0.7), ground, mist);
     // a landmark's cairn faces the nearest village
@@ -284,10 +284,10 @@ export function drawFrame(R, g, cam, w, h) {
   const wet = T.waterDepthAt(q.x, q.z) > 0.05;
   if (q.speed > 4 && !wet && g.wear.at(q.x, q.z) > 90) {
     const sh = Math.sin(q.heading), ch = Math.cos(q.heading), y0 = q.y, at = (back, side) => [q.x - sh * back + ch * side, q.z - ch * back - sh * side];
-    for (let i = 0; i < 12; i++) {
-      const ph = (g.time * 1.4 + i / 12) % 1, side = (((i * 7) % 12) / 12 - 0.5) * 1.4;
-      const [x, z] = at((i % 2 ? 0.7 : -0.6) + ph * 2.6, side), y = y0 + 0.2 + ph * 0.7;
-      draw(R.dust, mat4.trs(x, y, z, i, 0, (0.3 + ph * 0.45) * (1 - ph * 0.7)), y);
+    for (let i = 0; i < 10; i++) {
+      const ph = (g.time * 1.4 + i / 10) % 1, side = (((i * 7) % 10) / 10 - 0.5) * (1 + ph * 1.6);
+      const [x, z] = at((i % 2 ? 0.7 : -0.6) + ph * 3, side), y = y0 + 0.15 + ph * 1.1;
+      draw(R.dust, mat4.trs(x, y, z, i, 0, (0.12 + ph * 0.3) * (1 - ph * 0.85)), y);
     }
   }
   if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, shinL: 1.2, shinR: 1.2, armL: -0.5, armR: -0.5 });

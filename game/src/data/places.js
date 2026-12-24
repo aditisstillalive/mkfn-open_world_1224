@@ -39,7 +39,7 @@ export const PLACES = [
     ['longbarrow', 'The Long Barrow', 'barrow', 220, 1310],
     ['greywether', 'Greywether Ring', 'stones', 560, 1300],
     ['signalhill', 'Signal Hill', 'beacon', 230, 1720],
-    ['lookout', "Shepherd's Lookout", 'tower', 590, 1760]]),
+    ['lookout', "Shepherd's Lookout", 'tower', 690, 1748]]),
   ...inRegion('bracken', [
     ['heatherbield', 'Heatherbield', 'village', 470, 820, 'peat', 'fish'],
     ['cragarch', 'Crag Arch', 'arch', 230, 640],
@@ -83,7 +83,7 @@ export const BRIDGE_SITES = [
 
 export const TARNS = [
   { x: 1700, z: 640, r: 70 }, { x: 1470, z: 640, r: 45 }, { x: 1660, z: 880, r: 55 }, { x: 1250, z: 680, r: 38 },
-  { x: 1850, z: 1300, r: 60 }, { x: 1760, z: 1580, r: 40 },
+  { x: 1850, z: 1300, r: 60 }, { x: 1760, z: 1580, r: 40 }, { x: 1058, z: 1600, r: 28 },
 ];
 
 export const placeById = (id) => PLACES.find((p) => p.id === id);

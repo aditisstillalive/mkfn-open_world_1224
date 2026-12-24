@@ -48,7 +48,7 @@ const ICONS = { village: '⌂', greattree: '♣', windmill: '✣', stones: '⁘'
 
 /** Ink places, bridges, fords, regions and the walker at `scale`. */
 export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
-  const S = (v) => v * scale, I = opts.labels ? 1.5 : 1; // the full map: icons 1.5x, names 1.4x
+  const S = (v) => v * scale, I = opts.labels ? 1.5 : 1, N = opts.labels ? 1.25 : 1; // the full map: icons 1.5x, names larger
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   // a label tries spots round its mark, else drops (unless `must`)
@@ -77,7 +77,7 @@ export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
   }
   for (const p of PLACES) {
     const seen = g.fog.at(p.x, p.z) > 0.4 || g.S.visited[p.id], x = ox + S(p.x), y = oy + S(p.z), big = p.kind === 'village';
-    ctx.font = `${big ? 'bold ' : ''}${Math.max(big ? 12 : 10, S(big ? 46 : 36) * I)}px Georgia, serif`;
+    ctx.font = `${big ? 'bold ' : ''}${Math.max(big ? 12 : 10, S(big ? 46 : 36) * I * N)}px Georgia, serif`;
     ctx.fillStyle = g.S.visited[p.id] ? '#3a2412' : seen ? 'rgba(58,36,18,0.75)' : 'rgba(58,36,18,0.4)';
     ctx.fillText(seen || opts.all ? ICONS[p.kind] || '•' : '?', x, y);
     if ((g.S.cairns[p.id] || 0) >= 5) { ctx.fillStyle = '#9a2a18'; ctx.beginPath(); ctx.arc(x + Math.max(6, S(24 * I)), y - Math.max(5, S(18 * I)), Math.max(2.5, S(8 * I)), 0, 7); ctx.fill(); }
@@ -87,7 +87,7 @@ export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
     // the ending names only villages and your cairns, larger
     if (opts.all && !big && (g.S.cairns[p.id] || 0) < 5) continue;
     const d = Math.max(11, S(40 * I)), k = opts.all ? 1.75 : 1.4;
-    ctx.font = `${big ? 'bold ' : 'italic '}${Math.max(11, S((big ? 32 : 25) * k))}px Georgia, serif`;
+    ctx.font = `${big ? 'bold ' : 'italic '}${Math.max(11, S((big ? 32 : 25) * k) * N)}px Georgia, serif`;
     ctx.fillStyle = g.S.visited[p.id] ? '#3a2412' : 'rgba(58,36,18,0.7)';
     const side = ctx.measureText(p.name).width / 2 + d * 0.7;
     place(p.name, ox + S(p.x), oy + S(p.z), [[0, d], [0, -d], [side, 0], [-side, 0]], big);

@@ -74,15 +74,6 @@ export function makeTerrain() {
       }
     });
   }
-  for (const t of TARNS) {
-    const lvl = sample(t.x, t.z) - 1.5;
-    each((x, z, k) => {
-      const d = Math.hypot(x - t.x, z - t.z) * (1 + 0.12 * (valueNoise(x / 25, z / 25, 13) - 0.5));
-      if (d > t.r * 1.9) return;
-      H[k] = Math.min(H[k], lerp(lvl + 1, H[k], smooth(t.r, t.r * 1.9, d)));
-      if (d < t.r) { H[k] = Math.min(H[k], lvl - 3.5 * (1 - (d / t.r) ** 2) + 0.2); W[k] = Math.max(W[k], lvl); }
-    });
-  }
   // greens and footings flat at the mean of centre and ring
   for (const p of PLACES) {
     const R = p.kind === 'village' ? 62 : 24, E = p.kind === 'village' ? 2.6 : 2.2;
@@ -93,6 +84,16 @@ export function makeTerrain() {
         const k = j * N + i, d = Math.hypot(i * CELL - p.x, j * CELL - p.z);
         H[k] = lerp(lvl, H[k], smooth(R, R * E, d)); if (d < R) bog[k] = 0;
       }
+  }
+  // tarns last, so one may lie beside a village green
+  for (const t of TARNS) {
+    const lvl = sample(t.x, t.z) - 1.5;
+    each((x, z, k) => {
+      const d = Math.hypot(x - t.x, z - t.z) * (1 + 0.12 * (valueNoise(x / 25, z / 25, 13) - 0.5));
+      if (d > t.r * 1.9) return;
+      H[k] = Math.min(H[k], lerp(lvl + 1, H[k], smooth(t.r, t.r * 1.9, d)));
+      if (d < t.r) { H[k] = Math.min(H[k], lvl - 3.5 * (1 - (d / t.r) ** 2) + 0.2); W[k] = Math.max(W[k], lvl); }
+    });
   }
   return attachQueries(T);
 }

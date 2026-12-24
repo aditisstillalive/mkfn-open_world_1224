@@ -230,3 +230,10 @@ test('carts take a market village\'s road out to a landmark; messages wait their
   g.messages = []; say(g, 'one'); say(g, 'two');
   assert.equal(g.messages[1].t - g.messages[0].t, 4);
 });
+
+test('the ground you wear into a road tells you so', () => {
+  const g = fresh(), p = g.player, said = (s) => g.messages.some((m) => m.text === s);
+  Object.assign(p, { x: 1300, z: 1300 });
+  for (let s = 0; s < 90 * 60 && !said('Your path is now a road.'); s++) advance(g, { ...idle(), fwd: 1, camYaw: s % 240 < 120 ? 0 : Math.PI }, 1 / 60);
+  assert.ok(said('Your trail is now a path.') && said('Your path is now a road.'), g.messages.map((m) => m.text).join(' | '));
+});

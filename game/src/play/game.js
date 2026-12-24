@@ -1,6 +1,6 @@
 // Game state and its fixed-step update (no DOM, so tests run what the browser runs).
 import { makeTerrain } from '../world/terrain.js';
-import { makeWear } from '../world/wear.js';
+import { makeWear, PATH, ROAD } from '../world/wear.js';
 import { makeFog } from '../world/fogOfWar.js';
 import { makeSettlements, makeBridgeLookup, noteVisits, addCairnStone, updateNetwork, stepBridges, lightLink, CAIRN_STONES } from '../world/settlements.js';
 import { makeTravellers, stepTravellers, villagersAt } from '../world/travellers.js';
@@ -71,7 +71,11 @@ export function stepGame(g, input, dt) {
   g.light = skyLighting(g.sky); g.rain = g.light.rain;
   const p = g.player;
   if (input.pressed.mount) say(g, toggleMount(p));
+  // when your own feet turn the ground under you into path or road, the game says so
+  const grade = (w) => (w >= ROAD) + (w >= PATH), x0 = p.x, z0 = p.z, was = grade(g.wear.at(x0, z0));
   stepPlayer(p, input, g, dt);
+  const now = grade(g.wear.at(x0, z0));
+  if (now > was && !(g.gradeSaid > g.time - 6)) { g.gradeSaid = g.time; say(g, now > 1 ? 'Your path is now a road.' : 'Your trail is now a path.'); }
   for (const place of noteVisits(g.S, p.x, p.z)) say(g, `You reach ${place.name}.${place.kind === 'village' ? '' : ' Hold E to stack its cairn.'}`);
   // hold E at a reached place: a stone each 0.6 s
   if (!input.hold || p.mounted) g.stoneClock = 0.45;
