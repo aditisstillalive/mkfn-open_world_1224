@@ -6,13 +6,13 @@ import { mat4 } from '../core/mat4.js';
 import { buildTerrainMesh, drawTerrain, buildWaterData } from './terrainMesh.js';
 import { scatterMeshes, scatterInstances, grassAround } from './scatter.js';
 import { buildPerson, buildPony, buildOxCart, buildSheep, jointAngle } from './figures.js';
-import { buildPlace, LANDMARK_SCALE, buildCairn, buildLamp, buildBridge, buildMarket, buildCurio } from './landmarkModels.js';
+import { buildPlace, LANDMARK_SCALE, buildFords, buildCairn, buildLamp, buildBridge, buildMarket, buildCurio } from './landmarkModels.js';
 import { MeshBuilder } from './meshBuilder.js';
 import { HERO, FOLK } from '../data/folk.js';
-import { PLACES, TARNS, BRIDGE_SITES } from '../data/places.js';
+import { PLACES, TARNS, BRIDGE_SITES, FORDS } from '../data/places.js';
 import { WEAR_RES } from '../world/wear.js';
 import { FOG_RES } from '../world/fogOfWar.js';
-import { CAIRN_STONES, BRIDGE_RISE } from '../world/settlements.js';
+import { CAIRN_STONES, BRIDGE_RISE, bridgeGeometry } from '../world/settlements.js';
 
 export function createRenderer(canvas, g) {
   const gl = createGL(canvas);
@@ -43,6 +43,7 @@ export function createRenderer(canvas, g) {
   R.lamp = makeMesh(gl, buildLamp()); R.lampKey = '';
   R.bridges = {}; R.markets = {};
   R.curios = {};
+  R.fords = makeMesh(gl, buildFords(FORDS, g.terrain, (f) => bridgeGeometry({ ...f, river: 'wend' })));
   const sails = new MeshBuilder();
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; sails.at(0, 0, 0, Math.PI / 2, 1, a).box(0, 0.4, 0, 0.25, 9, 0.12, [0.4, 0.3, 0.2]).box(0.75, 2.5, 0, 1.4, 6.5, 0.05, [0.92, 0.9, 0.85]); }
   R.sails = makeMesh(gl, sails.data());
@@ -147,6 +148,7 @@ export function drawFrame(R, g, cam, w, h) {
       draw(R.markets[pl.id], mat4.trs(pl.x, ground, pl.z, 0), ground);
     }
   }
+  draw(R.fords, mat4.trs(0, 0, 0, 0), 0);
   for (const o of g.bridges.geo) {
     const prog = g.S.bridges[o.site.id];
     if (prog === undefined) continue;

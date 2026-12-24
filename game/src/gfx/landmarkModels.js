@@ -122,6 +122,25 @@ const BUILDERS = {
   },
 };
 
+/** Every ford in world coordinates: a line of flat stepping stones across the stream, and a striped depth post on
+ *  each bank so a rider can read how deep it runs. geo(f) gives the crossing direction and half-width. */
+export function buildFords(fords, terrain, geo) {
+  const b = new MeshBuilder();
+  for (const f of fords) {
+    const { ax, az, half } = geo(f), wl = terrain.waterLevelAt(f.x, f.z);
+    for (let t = -half + 2; t <= half - 2; t += 1.7) {
+      const x = f.x + ax * t + (Math.sin(t * 3.1) * 0.4), z = f.z + az * t + Math.cos(t * 2.3) * 0.4;
+      b.sphere(x, Math.max(terrain.heightAt(x, z), wl - 0.12), z, 0.55 + Math.abs(Math.sin(t * 7)) * 0.2, STONE, 7, 0.35);
+    }
+    for (const sd of [-1, 1]) {
+      const x = f.x + ax * sd * (half + 1.5) + az * 3, z = f.z + az * sd * (half + 1.5) - ax * 3, y = terrain.heightAt(x, z);
+      b.cyl(x, y - 0.3, z, 0.13, 0.11, 2.6, 6, WOOD);
+      for (let i = 0; i < 4; i++) b.cyl(x, y + 0.1 + i * 0.5, z, 0.14, 0.14, 0.22, 6, i % 2 ? WHITE : RED);
+    }
+  }
+  return b.data();
+}
+
 /** How much each landmark kind is enlarged, so its silhouette reads from across the upland and pulls you on. */
 export const LANDMARK_SCALE = { village: 1, greattree: 1.9, windmill: 2, stones: 1.6, arch: 2.2, belltower: 2, beacon: 1.8, stilthut: 1.6,
   obelisk: 2, barrow: 1.4, tower: 2.3, shrine: 1.8, lighthouse: 2.3, summit: 2 };

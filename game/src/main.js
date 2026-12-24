@@ -1,13 +1,13 @@
 // TRODDEN — boot and frame loop: builds the upland, the renderer and HUD, then runs title → play ⇄ map,
 // saving to localStorage every 20 s. `?shot=cover|ford|night|map` loads the shot framer and poses a screenshot.
+import { makeHud, drawHud } from './ui/hud.js';
+import { drawMapView, drawTitle, drawNotice } from './ui/mapView.js';
 import { makeGame, advance, rebuildNetwork } from './play/game.js';
 import { makeCamera, stepCamera, poseCamera } from './play/camera.js';
 import { makeInput } from './play/input.js';
 import { saveTo, loadFrom } from './play/save.js';
-import { createRenderer, drawFrame } from './gfx/renderer.js';
-import { makeHud, drawHud } from './ui/hud.js';
-import { drawMapView, drawTitle, drawNotice } from './ui/mapView.js';
 import { makeSound } from './play/sound.js';
+import { createRenderer, drawFrame } from './gfx/renderer.js';
 
 const view = document.getElementById('view'), hudCanvas = document.getElementById('hud'), status = document.getElementById('status');
 const params = new URLSearchParams(location.search), shot = params.get('shot');
@@ -42,7 +42,7 @@ function start() {
       const [w, h] = [innerWidth, innerHeight];
       for (let i = 0; i < 3; i++) drawFrame(R, g, cam, w, h);
       if (R.gl.isContextLost() || R.stats.tris < 1000) { console.error(`TRODDEN: only ${R.stats.tris} terrain triangles drawn, not a 3D render`); return; }
-      if (pose.map) drawMapView(H, g, w, h, pose.ending); else drawHud(H, g, cam, w, h);
+      if (pose.map) drawMapView(H, g, w, h, g.ended); else drawHud(H, g, cam, w, h);
       status.textContent = `shot ${shot}: ${R.stats.tris | 0} terrain triangles, ${R.scatterCount} scattered, ${R.stats.draws} models`;
       window.__shotReady = true;
     });

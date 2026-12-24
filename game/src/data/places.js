@@ -63,7 +63,7 @@ export const WADE_DEPTH = 1.1;
 export const RIVERS = [
   { id: 'wend', name: 'The Wend', width: 22, valley: 130, pts: [
     [0, 1010, 2.2], [260, 1060, 2.0], [470, 1110, 1.6], [700, 1080, 0.7], [900, 1010, 1.8], [1100, 1060, 2.0],
-    [1300, 1040, 0.8], [1480, 990, 1.9], [1700, 1030, 2.1], [1900, 1080, 2.3], [2048, 1060, 2.4]] },
+    [1165, 1053, 0.75], [1300, 1040, 1.9], [1480, 990, 1.9], [1700, 1030, 2.1], [1900, 1080, 2.3], [2048, 1060, 2.4]] },
   { id: 'skell', name: 'The Skell', width: 14, valley: 160, rapids: true, pts: [
     [0, 430, 2.4], [300, 470, 2.4], [560, 520, 2.4], [800, 540, 2.6], [1000, 520, 2.8], [1200, 500, 2.6], [1420, 470, 2.4], [1700, 430, 2.4], [2048, 400, 2.4]] },
 ];
@@ -71,7 +71,7 @@ export const RIVERS = [
 // Fords are the shallow points (named for the map); bridges are raised by villagers once a road meets them.
 export const FORDS = [
   { id: 'stepford', name: 'Stepping Ford', x: 700, z: 1080 },
-  { id: 'cressford', name: 'Cress Ford', x: 1300, z: 1040 },
+  { id: 'cressford', name: 'Cress Ford', x: 1165, z: 1053 },
 ];
 export const BRIDGE_SITES = [
   { id: 'wendbridge', name: 'Wendlow Bridge', river: 'wend', x: 1000, z: 1032, from: ['wendlow', 'reedmere', 'chalkcombe'] },
