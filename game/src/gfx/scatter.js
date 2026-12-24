@@ -40,7 +40,7 @@ export function scatterInstances(T, seed = 5) {
     if (T.waterDepthAt(x, z) > 0 || !clear(x, z) || fieldAt(x, z)?.crop) continue;
     const wood = fbm(x / 220, z / 220, 3, 61), roll = rng();
     if (T.bogAt(x, z) > 0.35) { if (roll < 0.09) add('reeds', x, z, 1 + rng() * 0.5, 1, 0); continue; }
-    if (slope < 0.75 && h < 330 && wood > 0.7 - reg.trees * 0.25 && roll < 0.42) {
+    if (slope < 0.45 && h < 330 && wood > 0.7 - reg.trees * 0.25 && roll < 0.42) {
       const kind = ['tarns', 'fells', 'bracken'].includes(reg.id) ? (rng() < 0.8 ? 'pine' : 'birch') : reg.id === 'fen' ? 'birch' : rng() < 0.75 ? 'oak' : 'birch';
       add(kind, x, z, 0.8 + rng() * 0.7, 1);
       continue;

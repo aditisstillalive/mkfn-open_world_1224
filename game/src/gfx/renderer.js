@@ -9,6 +9,7 @@ import { buildPlace, LANDMARK_SCALE, buildFords, buildCairn, buildLamp, buildBri
 import { MeshBuilder } from './meshBuilder.js';
 import { fieldFurniture, cropGrid, FIELD_GRID, FIELD_VILLAGES } from '../world/fields.js';
 import { HERO, FOLK } from '../data/folk.js';
+import { currentTask } from '../play/tasks.js';
 import { PLACES, TARNS, FORDS } from '../data/places.js';
 import { WEAR_RES } from '../world/wear.js';
 import { FOG_RES } from '../world/fogOfWar.js';
@@ -54,6 +55,7 @@ export function createRenderer(canvas, g) {
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; sails.at(0, 0, 0, Math.PI / 2, 1, a).box(0, 0.4, 0, 0.25, 9, 0.12, [0.4, 0.3, 0.2]).box(0.75, 2.5, 0, 1.4, 6.5, 0.05, [0.92, 0.9, 0.85]); }
   R.sails = makeMesh(gl, sails.data());
   R.glowBuf = makeMesh(gl, new Float32Array(10));
+  R.marker = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1.2, [1, 0.78, 0.3], 4, 1.8, 1.2).data());
   return R;
 }
 
@@ -64,7 +66,7 @@ function placeModel(R, g, p) {
   if (old?.level === level) return old;
   const built = buildPlace(p, level);
   dropMesh(R.gl, old?.m);
-  return (R.places[p.id] = { m: makeMesh(R.gl, built.mesh), glow: built.glow, level });
+  return (R.places[p.id] = { m: makeMesh(R.gl, built.mesh), glow: built.glow, h: built.height, level });
 }
 
 function frustumPlanes(m) {
@@ -160,7 +162,7 @@ export function drawFrame(R, g, cam, w, h) {
   if (R.stone.instances) drawMesh(gl, R.stone);
   common(P.grass, { uPlayer: [p.x, p.y, p.z] }); drawMesh(gl, R.tuft);
   // models; glows gather as (x, y, z, 0, 0, 0, r, g, b, size) vertices
-  const mu = common(P.model), glow = [];
+  const mu = common(P.model), glow = [], land = [];
   const addGlow = (x, y, z, r, gr, b, s) => glow.push(x, y, z, 0, 0, 0, r, gr, b, s);
   const draw = (mesh, M, baseY, mistOff = 0) => {
     setUniforms(gl, mu, { uModel: M, uBaseY: baseY, uMistOff: mistOff }); drawMesh(gl, mesh); R.stats.draws++;
@@ -179,10 +181,13 @@ export function drawFrame(R, g, cam, w, h) {
       if (near) shadows.push(part.m, mat4.mul(flat, M), y);
     }
   };
+  // the task in hand stands clear of the mist, with a gold marker turning over it
+  const task = currentTask(g.tasks, g);
   for (const pl of PLACES) {
-    const ground = T.heightAt(pl.x, pl.z), pm = placeModel(R, g, pl);
+    const ground = T.heightAt(pl.x, pl.z), pm = placeModel(R, g, pl), aim = task && Math.hypot(task.x - pl.x, task.z - pl.z) < 30;
     const sc = LANDMARK_SCALE[pl.kind] || 1, mist = g.S.visited[pl.id] ? 0 : 0.75, village = pl.kind === 'village';
-    if (inFrustum(pl.x, ground + 10 * sc, pl.z, 60 * sc)) draw(pm.m, mat4.trs(pl.x, ground, pl.z, 0, 0, sc), ground, mist);
+    if (inFrustum(pl.x, ground + 10 * sc, pl.z, 60 * sc)) { const M = mat4.trs(pl.x, ground, pl.z, 0, 0, sc); draw(pm.m, M, ground, aim ? 1 : mist); land.push(pm.m, M); }
+    if (aim) { const d = Math.hypot(pl.x - cam.eye[0], pl.z - cam.eye[2]); draw(R.marker, mat4.trs(pl.x, ground + pm.h * sc + 4 + d * 0.02, pl.z, g.time, 0, Math.max(0.8, d / 260)), -1e4, 1); }
     for (const q of pm.glow) addGlow(pl.x + q[0] * sc, ground + q[1] * sc, pl.z + q[2] * sc, q[3], q[4], q[5], q[6] * sc);
     if (pl.kind === 'windmill') draw(R.sails, mat4.trs(pl.x, ground + 12.9 * sc, pl.z + 3.75 * sc, 0, 0, sc, g.time * 0.7), ground, mist);
     // a landmark's cairn stands on its side toward the nearest village, where the look-out faces
@@ -200,7 +205,8 @@ export function drawFrame(R, g, cam, w, h) {
   }
   draw(R.fords, mat4.trs(0, 0, 0, 0), 0);
   // hedges stand low wherever they are, so the unseen mist covers them whole (a base above them all)
-  for (const h of R.hedges) if (inFrustum(h.x, h.y, h.z, 200)) draw(h.m, mat4.trs(0, 0, 0, 0), 1e4);
+  const I = mat4.trs(0, 0, 0, 0);
+  for (const h of R.hedges) if (inFrustum(h.x, h.y, h.z, 200)) { draw(h.m, I, 1e4); land.push(h.m, I); }
   for (const o of g.bridges.geo) {
     const done = g.S.bridges[o.site.id], id = o.site.id, G = o.g;
     if (done === undefined) continue;
@@ -248,11 +254,20 @@ export function drawFrame(R, g, cam, w, h) {
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   // shadows: the stencil keeps overlapping parts from darkening twice
   const shade = 0.42 * Math.min(1, Math.max(...L.sunColor)) * (1 - L.night);
-  if (shadows.length && shade > 0.03) {
+  // a low sun throws the land's shadows long and plain, however faint its light
+  const lands = L.elev > 0 ? 0.3 * Math.min(1, L.elev * 30) : 0;
+  if (lands > 0.03) {
     gl.depthMask(false); gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT);
     gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
     gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -2);
-    setUniforms(gl, mu, { uShadow: shade });
+    // the land's long shadows first: hedges, haystacks, houses and landmarks, then the woods
+    setUniforms(gl, mu, { uShadow: lands, uDrop: 1 });
+    for (let i = 0; i < land.length; i += 2) { setUniforms(gl, mu, { uModel: land[i + 1] }); drawMesh(gl, land[i]); }
+    setUniforms(gl, common(P.scatter, { uShadow: lands * 0.9, uDrop: 1 }), {});
+    for (const m of R.scatter.slice(0, 3)) drawMesh(gl, m);
+    setUniforms(gl, common(P.scatter, { uShadow: 0, uDrop: 0 }), {});
+    gl.useProgram(P.model.p);
+    setUniforms(gl, mu, { uShadow: Math.max(shade, lands), uDrop: 0 });
     for (let i = 0; i < shadows.length; i += 3) draw(shadows[i], shadows[i + 1], shadows[i + 2]);
     setUniforms(gl, mu, { uShadow: 0 });
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.STENCIL_TEST); gl.depthMask(true);

@@ -64,8 +64,8 @@ function replayJourney(g, legs, opts = {}) {
 // Each shot: sky, where the walker stands and faces, and the camera.
 const SHOTS = {
   // the look-out a finished cairn earns: the roads you made, threading the valley below
-  cover: { hour: 17.85, weather: 'fair', frontier: [{ route: [[1110, 1632], [1150, 1596], [1195, 1568], [1233.6, 1552.3]], passes: 1.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 }],
-    at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.8, 1.4], ponyTurn: 4.3, pose: { armL: -1.3, look: 0.6 }, cam: { lookout: -3.5 }, turn: 1.6,
+  cover: { hour: 17.85, expose: 1.3, weather: 'fair', frontier: [{ route: [[1110, 1632], [1150, 1596], [1195, 1568], [1233.6, 1552.3]], passes: 1.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 }],
+    at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.8, 1.4], ponyTurn: 4.3, pose: { armL: -1.7, armR: 0.4, look: 0.35 }, cam: { lookout: -3.5 }, turn: 1.6,
     walkOn: [0, 0.52], walkers: [['pilgrim', 0, -1, 0.5], ['carter', 6, 1, -0.6], ['pedlar', 12, -1, 0.7], ['minstrel', 18, 1, -0.4]],
     cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe', 'oldthorn'], track: 'reach:lookout', msg: 'You walked these roads into being. Now they carry others.' },
   // the road you made into lit Wendlow and on to the arch, with a fresh trail of your own leaving it for the grass
@@ -130,7 +130,7 @@ export function setupShot(g, name, over = {}) {
     if (k === 'face' || k === 'pony') s[k] = v.split('/').map(Number); else s.cam[k] = +v;
   }
   replayJourney(g, [...JOURNEY, ...[s.frontier || []].flat()], s);
-  Object.assign(g.sky, { hour: s.hour, weather: s.weather, next: s.weather, blend: 1, timer: 1e9 });
+  Object.assign(g.sky, { hour: s.hour, weather: s.weather, next: s.weather, blend: 1, timer: 1e9, expose: s.expose });
   g.light = skyLighting(g.sky); g.rain = g.light.rain;
   const p = g.player, k = s.cam;
   let i0 = 0;
@@ -143,7 +143,7 @@ export function setupShot(g, name, over = {}) {
   if (s.face) { const [fx, fz] = pt(s.face); p.heading = Math.atan2(fx - p.x, fz - p.z); }
   p.y = g.bridgeAt(p.x, p.z)?.deck ?? g.terrain.heightAt(p.x, p.z);
   const ph = p.heading; p.heading += s.turn || 0;
-  p.mounted = !!s.mounted; p.speed = s.pose ? 0 : s.mounted ? 7 : 2.2; p.stride = 1.3; p.ground = 'road'; p.pose = s.pose;
+  p.mounted = !!s.mounted; p.speed = s.pose ? 1.2 : s.mounted ? 7 : 2.2; p.stride = 1.3; p.ground = 'road'; p.pose = s.pose;
   const c = Math.cos(ph), sn = Math.sin(ph), q = p.pony, [ox, oz] = s.pony || [0, 0];
   q.x = p.x + ox * c + oz * sn; q.z = p.z - ox * sn + oz * c;
   Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: ph + (s.ponyTurn || 0), speed: s.mounted ? 7 : 0, stride: 1.3 });

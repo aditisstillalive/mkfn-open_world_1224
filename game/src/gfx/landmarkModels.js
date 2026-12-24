@@ -106,7 +106,10 @@ const BUILDERS = {
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; if (i % 3 !== 1) b.box(Math.cos(a) * 3.4, 18.5, Math.sin(a) * 3.4, 1.4, 1.6 + (i % 2), 1, [0.52, 0.5, 0.46], 0, -a); }
     b.box(0, 0, 3.8, 1.4, 2.6, 0.4, WOOD).box(0, 12, 3.65, 0.7, 1.2, 0.2, WINDOW, 1); glow.push(lit(0, 12.6, 3.9, 2.5));
     b.box(4.8, -0.5, -2, 3, 6, 2.5, [0.5, 0.48, 0.44], 0, 0.4);
-    return 21;
+    // the shepherds' beacon burns in an iron basket on the roof, seen across the valley
+    b.cyl(0, 19, 0, 1.1, 1.6, 1.2, 8, BRAZIER).cyl(0, 20, 0, 1.2, 0.2, 2.2, 7, FIRE, 2.5);
+    glow.push([0, 21, 0, 4, 2.2, 0.7, 12]);
+    return 23;
   },
   shrine(b, glow) {
     const gold = [0.8, 0.7, 0.3];
@@ -152,7 +155,7 @@ export function buildFords(fords, terrain, geo) {
 
 /** How much each landmark kind is enlarged, so it reads from across the upland. */
 export const LANDMARK_SCALE = { village: 1, greattree: 1.9, windmill: 2, stones: 1.6, arch: 2.2, belltower: 2, beacon: 1.8, stilthut: 1.6,
-  obelisk: 2, barrow: 1.4, tower: 2.3, shrine: 1.8, lighthouse: 2.3, summit: 2 };
+  obelisk: 2, barrow: 1.4, tower: 3.6, shrine: 1.8, lighthouse: 2.3, summit: 2 };
 
 /** Model of a place of the given kind; `level` grows a village with its links. */
 export function buildPlace(place, level = 0) {
@@ -161,7 +164,6 @@ export function buildPlace(place, level = 0) {
   return { mesh: b.data(), glow, height };
 }
 
-/** A cairn of n stones (0..5): the stack you raise to lift the mist. */
 /** A cairn after n of its five stones: a tapering pile of flat angular stones set into the ground, four per stage
  *  (an unstarted site shows a low ring), and a flag once it stands. */
 export function buildCairn(n) {

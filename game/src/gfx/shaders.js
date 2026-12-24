@@ -11,7 +11,9 @@ uniform sampler2D uWear, uMist, uHeight;${NOISE}
 vec3 distanceFog(vec3 c, vec3 wp) {
   float d = length(wp - uCam);
   float f = 1.0 - exp(-pow(d * uFogDen, 1.35));
-  return mix(c, uFogCol, clamp(f, 0.0, 1.0));
+  // far ridges go cool and blue-violet in layers of haze
+  vec3 fc = mix(uFogCol, uFogCol * vec3(0.72, 0.76, 1.0) + vec3(0.04, 0.03, 0.1), smoothstep(500.0, 1600.0, d) * (1.0 - uNight));
+  return mix(c, fc, clamp(f, 0.0, 1.0));
 }
 float unseen(vec2 xz) { return (1.0 - smoothstep(0.25, 0.85, texture(uMist, xz / 2048.0).r)) * (1.0 - 0.75 * smoothstep(380.0, 1100.0, length(xz - uCam.xz))); }
 // mist gathered along the view ray where it runs low (under ~20 m) over unseen ground: a bank that hides what
@@ -105,30 +107,35 @@ void main() {
   ${fogged('max(unseen(vPos.xz) * (0.62 + 0.3 * wisp), 0.92 * mistAlong(vPos))')}
 }`;
 
+// uDrop > 0 casts a vertex along the sun onto the ground (from the height texture): a long shadow over the land
+const DROP = `uniform float uDrop;
+vec3 drop(vec3 w) { if (uDrop == 0.0) return w; vec3 q = w - uSun * (w.y - texture(uHeight, w.xz / 2048.0).r) / max(uSun.y, 0.15);
+  return vec3(q.x, texture(uHeight, q.xz / 2048.0).r + 0.3, q.z); }`;
 const MODEL_VS = `${VS}
-uniform mat4 uModel;
-void main() { vec4 wp = uModel * vec4(aPos, 1.0); vPos = wp.xyz; vNor = mat3(uModel) * aNor; vCol = aCol; gl_Position = uViewProj * wp; }`;
+uniform mat4 uModel;${DROP}
+void main() { vec4 wp = uModel * vec4(aPos, 1.0); wp.xyz = drop(wp.xyz); vPos = wp.xyz; vNor = mat3(uModel) * aNor; vCol = aCol; gl_Position = uViewProj * wp; }`;
 
-// uShadow > 0 draws the model flattened as its cast shadow
+// uShadow > 0 draws the model flattened as its cast shadow: cool, fading into the distance
+const SHADE = 'void main() {\n  if (uShadow > 0.0) { o = vec4(0.06, 0.09, 0.2, uShadow * (1.0 - smoothstep(250.0, 800.0, length(vPos - uCam)))); return; }';
 const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow;',
   'max(unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * 0.6, 0.92 * mistAlong(vPos)) * (1.0 - uMistOff)')
-  .replace('void main() {', 'void main() {\n  if (uShadow > 0.0) { o = vec4(0.0, 0.0, 0.0, uShadow); return; }');
+  .replace('void main() {', SHADE);
 
 // aInst = (x, y, z, yaw), aInst2 = (scale, r, g, b), aInst3 = (sway, _, _, _)
-const SCATTER_VS = `${VS}
+const SCATTER_VS = `${VS}${DROP}
 void main() {
   float c = cos(aInst.w), s = sin(aInst.w);
   vec3 p = aPos * aInst2.x;
   float sway = aInst3.x * aPos.y * 0.02 * sin(uTime * 1.3 + aInst.x * 0.1 + aInst.z * 0.13);
   p = vec3(c * p.x + s * p.z + sway, p.y, -s * p.x + c * p.z);
-  vec3 wp = p + aInst.xyz;
+  vec3 wp = drop(p + aInst.xyz);
   vPos = wp; vNor = vec3(c * aNor.x + s * aNor.z, aNor.y, -s * aNor.x + c * aNor.z);
   vCol = vec4(aCol.rgb * aInst2.yzw, aCol.a);
   gl_Position = uViewProj * vec4(wp, 1.0);
 }`;
 
 // trees stand out of the mist bank as the land does: thick at the root, thin by the crown
-const SCATTER_FS = litFS('', 'max(unseen(vPos.xz) * 0.7 * (1.0 - 0.75 * smoothstep(1.0, 12.0, vPos.y - texture(uHeight, vPos.xz / 2048.0).r)), 0.92 * mistAlong(vPos))');
+const SCATTER_FS = litFS('\nuniform float uShadow;', 'max(unseen(vPos.xz) * 0.7 * (1.0 - 0.75 * smoothstep(1.0, 12.0, vPos.y - texture(uHeight, vPos.xz / 2048.0).r)), 0.92 * mistAlong(vPos))').replace('void main() {', SHADE);
 
 // grass tufts near the walker; worn ground flattens and shortens them
 const GRASS_VS = `${COMMON}
