@@ -64,6 +64,13 @@ export function setInstances(gl, mesh, inst) {
   mesh.instances = inst.length / 12;
 }
 
+/** Free a mesh's GPU buffers when it is replaced (a village grows, a bridge rises). */
+export function dropMesh(gl, m) {
+  if (!m) return;
+  for (const b of [m.vb, m.ib, m.instBuf]) if (b) gl.deleteBuffer(b);
+  gl.deleteVertexArray(m.vao);
+}
+
 export function drawMesh(gl, m) {
   gl.bindVertexArray(m.vao);
   if (m.instances) {

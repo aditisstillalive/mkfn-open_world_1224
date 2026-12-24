@@ -7,10 +7,10 @@ const EYE = [0.08, 0.06, 0.05], LIP = [0.6, 0.3, 0.25];
 
 function head(b, spec, y) {
   const s = spec.skin, r = 0.15;
-  b.sphere(0, y, 0, r, s, 10, 1.08);
-  b.box(-0.055, y + 0.02, r * 0.86, 0.04, 0.035, 0.03, EYE); b.box(0.055, y + 0.02, r * 0.86, 0.04, 0.035, 0.03, EYE);
+  b.sphere(0, y, 0, r, s, 12, 1.1); b.sphere(0, y - 0.07, 0.03, r * 0.72, s, 10, 0.8);
+  for (const sx of [-1, 1]) { b.sphere(sx * 0.055, y + 0.02, r * 0.84, 0.026, [0.95, 0.94, 0.9], 6); b.sphere(sx * 0.055, y + 0.02, r * 0.86 + 0.012, 0.016, EYE, 5); }
   b.box(-0.055, y + 0.065, r * 0.84, 0.06, 0.016, 0.03, dark(spec.hair, 0.8)); b.box(0.055, y + 0.065, r * 0.84, 0.06, 0.016, 0.03, dark(spec.hair, 0.8));
-  b.box(0, y - 0.03, r * 0.92, 0.035, 0.06, 0.06, dark(s, 0.9));
+  b.sphere(0, y - 0.025, r * 0.95, 0.03, dark(s, 0.92), 6, 1.3);
   b.box(0, y - 0.075, r * 0.84, 0.06, 0.014, 0.03, LIP);
   b.box(-r * 0.98, y - 0.01, 0, 0.03, 0.06, 0.05, dark(s, 0.92)); b.box(r * 0.98, y - 0.01, 0, 0.03, 0.06, 0.05, dark(s, 0.92));
   if (spec.hat !== 'hood') b.sphere(0, y + 0.03, -0.025, r * 1.04, spec.hair, 10, 0.9);
@@ -31,25 +31,29 @@ function head(b, spec, y) {
   }
 }
 
-/** A jointed person from a folk spec. Parts: body (with head and pack), legL/legR, armL/armR; y=0 at the feet. */
+/** A jointed person from a folk spec, in rounded low-poly forms: a tapered torso, a coat whose skirt falls in
+ *  folds, ball-jointed arms and legs, boots. Parts: body (head, scarf, pack), legL/legR, armL/armR; y=0 at the feet. */
 export function buildPerson(spec) {
   const H = spec.height, k = H / 1.8, W = spec.build;
   const hip = 0.86 * k, shoulder = 1.42 * k, headY = 1.62 * k;
-  const body = new MeshBuilder();
-  const coat = spec.coat;
-  body.box(0, hip - 0.04, 0, 0.42 * W, shoulder - hip + 0.06, 0.26 * W, coat);
-  body.box(0, hip + 0.02, 0, 0.44 * W, 0.07, 0.28 * W, dark(coat, 0.5));
-  const len = 0.12 + spec.coatLen * 0.72 * k;
-  body.cyl(0, hip + 0.08 - len, 0, 0.27 * W + spec.coatLen * 0.08, 0.23 * W, len, 10, coat, 0, false);
-  body.box(0, shoulder - 0.02, 0, 0.5 * W, 0.08, 0.28 * W, dark(coat, 0.85));
-  body.cyl(0, shoulder, 0, 0.065, 0.06, 0.08, 8, spec.skin);
-  if (spec.scarf) { body.cyl(0, shoulder + 0.02, 0, 0.14, 0.12, 0.09, 10, spec.scarf); body.box(0.06, shoulder - 0.3, 0.14, 0.09, 0.32, 0.03, spec.scarf); }
+  const body = new MeshBuilder(), coat = spec.coat, len = 0.12 + spec.coatLen * 0.72 * k;
+  body.lathe(0, hip - 0.04, 0, [[0.16 * W, 0], [0.155 * W, 0.14], [0.18 * W, 0.32 * k], [0.205 * W, shoulder - hip - 0.14], [0.19 * W, shoulder - hip - 0.02], [0.07, shoulder - hip + 0.05]], 10, coat, { sz: 0.7 });
+  body.lathe(0, hip - 0.02, 0, [[0.168 * W, 0], [0.17 * W, 0.07]], 10, dark(coat, 0.45), { sz: 0.72 });
+  // the coat skirt hangs from the waist and flares, rippled into folds
+  const flare = 0.2 * W + spec.coatLen * 0.1;
+  body.lathe(0, hip + 0.04 - len, 0, [[flare, 0], [flare * 0.93, len * 0.4], [0.18 * W, len * 0.85], [0.165 * W, len]], 14, dark(coat, 0.94), { sz: 0.8, folds: 7, fold: -0.14 });
+  body.cyl(0, shoulder, 0, 0.06, 0.055, 0.1, 8, spec.skin);
+  if (spec.scarf) {
+    body.lathe(0, shoulder - 0.02, 0, [[0.1, 0], [0.135, 0.04], [0.125, 0.1], [0.085, 0.13]], 10, spec.scarf, { sz: 0.85 });
+    body.limb([0.07, shoulder + 0.02, 0.1], [0.11, shoulder - 0.34, 0.13], 0.045, 0.035, spec.scarf, 5);
+  }
   head(body, spec, headY);
   const pc = spec.propColor, back = -0.13 * W - 0.02;
   switch (spec.prop) {
-    case 'pack': body.box(0, hip + 0.12, back - 0.14, 0.42, 0.5, 0.24, pc); body.box(0, hip + 0.18, back - 0.27, 0.3, 0.2, 0.06, dark(pc, 0.8));
-      body.at(0, hip + 0.66, back - 0.14, Math.PI / 2, 1, Math.PI / 2).cyl(0, -0.27, 0, 0.1, 0.1, 0.54, 8, [0.45, 0.55, 0.62]).at();
-      body.box(0.18, hip + 0.1, back - 0.24, 0.06, 0.16, 0.06, [0.7, 0.68, 0.6]); break;
+    case 'pack': body.lathe(0, hip + 0.1, back - 0.14, [[0.17, 0], [0.21, 0.12], [0.21, 0.4], [0.15, 0.52]], 8, pc, { sz: 0.6 });
+      body.box(0, hip + 0.18, back - 0.27, 0.3, 0.2, 0.06, dark(pc, 0.8));
+      body.limb([-0.27, hip + 0.66, back - 0.14], [0.27, hip + 0.66, back - 0.14], 0.1, 0.1, [0.45, 0.55, 0.62], 8);
+      body.limb([0.18, hip + 0.06, back - 0.24], [0.18, hip + 0.26, back - 0.24], 0.04, 0.035, [0.7, 0.68, 0.6], 5); break;
     case 'tallpack': body.box(0, hip - 0.05, back - 0.2, 0.5, 1.05, 0.34, pc);
       for (let i = 0; i < 4; i++) body.sphere(-0.28 + i * 0.18, hip + 0.4 - (i % 2) * 0.3, back - 0.4, 0.08, i % 2 ? [0.7, 0.45, 0.25] : [0.55, 0.55, 0.6], 6);
       body.box(0, hip + 1.0, back - 0.2, 0.56, 0.08, 0.38, [0.62, 0.2, 0.18]); break;
@@ -60,64 +64,84 @@ export function buildPerson(spec) {
     case 'hod': body.at(0.24, shoulder + 0.05, back + 0.02, 0, 1, -0.4).box(0, 0, -0.1, 0.32, 0.26, 0.4, pc);
       for (let i = 0; i < 3; i++) body.sphere(-0.07 + i * 0.07, 0.3, -0.1 + (i - 1) * 0.1, 0.1, [0.62, 0.62, 0.6], 6);
       body.at(); break;
-    case 'satchel': body.box(0.24 * W, hip - 0.15, 0.02, 0.07, 0.26, 0.3, pc); body.box(0, shoulder - 0.4, 0.14, 0.44, 0.05, 0.02, pc, 0, 0.7); break;
+    case 'satchel': body.box(0.24 * W, hip - 0.15, 0.02, 0.07, 0.26, 0.3, pc); body.limb([-0.17 * W, shoulder - 0.02, 0.1], [0.22 * W, hip - 0.05, 0.12], 0.02, 0.02, pc, 4); break;
     case 'lute': body.at(0, hip + 0.25, back - 0.08, 0, 1, 0.35).sphere(0, 0, 0, 0.2, pc, 8, 1.3).box(0, 0.2, 0, 0.06, 0.55, 0.04, dark(pc, 0.6)).at(); break;
     case 'tripod': body.at(0.12, shoulder + 0.1, back - 0.02, 0, 1, -0.3);
       for (let i = 0; i < 3; i++) body.box(-0.05 + i * 0.05, -1.0, 0, 0.035, 1.7, 0.035, pc);
       body.box(0, 0.62, 0, 0.16, 0.12, 0.2, [0.7, 0.6, 0.25]); body.at(); break;
-    case 'basket': body.cyl(0.0, hip + 0.1, back - 0.16, 0.2, 0.24, 0.3, 10, pc); body.sphere(0, hip + 0.42, back - 0.16, 0.18, [0.35, 0.6, 0.3], 6, 0.5); break;
+    case 'basket': body.lathe(0, hip + 0.1, back - 0.16, [[0.17, 0], [0.24, 0.26], [0.25, 0.3]], 10, pc); body.sphere(0, hip + 0.4, back - 0.16, 0.18, [0.35, 0.6, 0.3], 6, 0.5); break;
     default: break;
   }
+  const BOOT = [0.2, 0.13, 0.08];
   const leg = (side) => {
-    const b = new MeshBuilder();
-    b.box(0, -hip + 0.12, 0, 0.14 * W, hip - 0.1, 0.16 * W, spec.legs);
-    b.box(0, -hip, 0.035, 0.16 * W, 0.14, 0.27, [0.18, 0.12, 0.08]);
-    return { mesh: b.data(), px: side * 0.11 * W, py: hip, pz: 0, joint: side < 0 ? 'legL' : 'legR' };
+    const b = new MeshBuilder(), r = 0.075 * W;
+    b.limb([0, -0.02, 0], [0, -hip * 0.5, 0.025], r * 1.08, r * 0.82, spec.legs, 7);
+    b.limb([0, -hip * 0.5, 0.025], [0, -hip + 0.16, 0], r * 0.82, r * 0.68, spec.legs, 7);
+    b.lathe(0, -hip, 0.02, [[0.075, 0], [0.08, 0.06], [0.07, 0.17], [0.065, 0.2]], 8, BOOT, { sz: 1.3 });
+    b.sphere(0, -hip + 0.04, 0.1, 0.07, BOOT, 6, 0.7);
+    return { mesh: b.data(), px: side * 0.1 * W, py: hip, pz: 0, joint: side < 0 ? 'legL' : 'legR' };
   };
   const arm = (side) => {
-    const b = new MeshBuilder(), al = shoulder - hip + 0.1;
-    b.box(0, -al, 0, 0.12, al + 0.04, 0.13, dark(coat, 0.92));
-    b.sphere(0, -al - 0.02, 0.01, 0.065, spec.skin, 6);
-    if (side > 0 && spec.staff) b.box(0, -al - 0.95, 0.04, 0.045, 2.05, 0.045, [0.42, 0.3, 0.16]);
+    const b = new MeshBuilder(), al = shoulder - hip + 0.06, sl = dark(coat, 0.92);
+    b.sphere(0, -0.02, 0, 0.085 * W, sl, 8);
+    b.limb([0, -0.04, 0], [0, -al * 0.5, 0.03], 0.07 * W, 0.058, sl, 7);
+    b.limb([0, -al * 0.5, 0.03], [0, -al + 0.02, 0.06], 0.058, 0.05, sl, 7);
+    b.sphere(0, -al - 0.04, 0.06, 0.055, spec.skin, 7, 1.2);
+    if (side > 0 && spec.staff) b.limb([0, -al - 1.0, 0.07], [0, -al + 1.05, 0.07], 0.024, 0.02, [0.42, 0.3, 0.16], 5);
     if (side > 0 && spec.prop === 'crook') { b.box(0, -al - 1.0, 0.05, 0.045, 2.2, 0.045, spec.propColor); b.box(0, -al + 1.17, 0.13, 0.04, 0.04, 0.2, spec.propColor); b.box(0, -al + 1.06, 0.23, 0.04, 0.16, 0.04, spec.propColor); }
-    if (side > 0 && spec.prop === 'lantern') { b.box(0, -al - 0.3, 0.04, 0.02, 0.24, 0.02, [0.2, 0.2, 0.2]); b.box(0, -al - 0.5, 0.04, 0.16, 0.2, 0.16, spec.propColor, 1.4); }
+    if (side > 0 && spec.prop === 'lantern') { b.box(0, -al - 0.3, 0.06, 0.02, 0.24, 0.02, [0.2, 0.2, 0.2]); b.box(0, -al - 0.5, 0.06, 0.16, 0.2, 0.16, spec.propColor, 1.4); }
     if (side > 0 && spec.prop === 'whip') b.at(0, -al, 0.04, 0, 1, 0.9).box(0, 0, 0, 0.03, 1.5, 0.03, spec.propColor).at();
-    return { mesh: b.data(), px: side * (0.26 * W + 0.02), py: shoulder - 0.02, pz: 0, joint: side < 0 ? 'armL' : 'armR' };
+    return { mesh: b.data(), px: side * (0.24 * W + 0.03), py: shoulder - 0.04, pz: 0, joint: side < 0 ? 'armL' : 'armR' };
   };
   return { kind: 'person', height: H, hip, parts: [{ mesh: body.data(), px: 0, py: 0, pz: 0, joint: 'body' }, leg(-1), leg(1), arm(-1), arm(1)],
     lantern: spec.prop === 'lantern' ? [0.3, shoulder - 0.6, 0.1] : null };
 }
 
-/** A four-legged animal: body, head on a neck, legs that trot, a tail. */
-function quadruped({ len, high, girth, col, mane, headCol, horns, saddle }) {
-  const body = new MeshBuilder();
-  body.at(0, high, 0, 0, 1, Math.PI / 2).cyl(0, -len / 2, 0, girth, girth * 0.92, len, 10, col).at();
-  body.sphere(0, high, len / 2, girth * 1.02, col, 8); body.sphere(0, high, -len / 2, girth * 0.98, col, 8);
-  body.at(0, high + 0.05, -len / 2 - girth * 0.6, 0, 1, -0.5).box(0, -0.7, 0, 0.1, 0.75, 0.1, mane).at();
+/** A four-legged animal in rounded forms: a barrel body, a neck rising to a long head with ears, legs with a
+ *  knee or hock and a hoof, a tail. Pony and ox share it; the pony gets a mane, the ox horns and a yoke. */
+function quadruped({ len, high, girth, col, mane, headCol, horns, saddle, headLen = 0.5, neck = 0.6 }) {
+  const body = new MeshBuilder(), g = girth, hz = len / 2, HOOF = [0.13, 0.1, 0.08];
+  body.at(0, high + 0.05, -hz - g * 0.35, 0, 1, Math.PI / 2)
+    .lathe(0, 0, 0, [[0.35 * g, 0], [0.82 * g, 0.12 * len], [0.98 * g, 0.36 * len], [1.0 * g, 0.62 * len], [0.95 * g, 0.85 * len], [0.7 * g, len + 0.5 * g], [0.2 * g, len + 0.7 * g]], 12, col, { sz: 1.08 }).at();
+  // the neck: from the chest up and forward to the poll
+  const chest = [0, high + 0.3 * g, hz + 0.1 * g], poll = [0, high + g + neck * 0.75, hz + g * 0.4 + neck * 0.5];
+  body.limb(chest, poll, 0.62 * g, 0.34 * g, col, 9);
+  if (!horns) body.limb([0, chest[1] + 0.5 * g, chest[2] - 0.42 * g], [0, poll[1] + 0.08, poll[2] - 0.12], 0.07, 0.06, mane, 5);
+  body.limb([0, high + 0.65 * g, -hz - g * 0.6], [0, high - 0.35 * g, -hz - g * 1.05], 0.1 * g + 0.04, 0.16 * g + 0.05, horns ? col : mane, 6);
   if (saddle) {
-    body.box(0, high + girth * 0.85, -0.05, girth * 1.6, 0.12, 0.6, saddle);
-    body.box(-girth * 1.0, high - 0.15, -0.25, 0.12, 0.42, 0.42, [0.42, 0.28, 0.14]); body.box(girth * 1.0, high - 0.15, -0.25, 0.12, 0.42, 0.42, [0.42, 0.28, 0.14]);
-    body.box(0, high + girth * 0.95, -0.4, girth * 1.3, 0.22, 0.2, [0.45, 0.55, 0.62]);
+    body.lathe(0, high + g * 0.8, -0.05, [[0.42 * g, 0], [0.45 * g, 0.1], [0.3 * g, 0.18]], 10, saddle, { sx: 1.4, sz: 1.5 });
+    body.box(-g * 1.05, high - 0.2, -0.3, 0.14, 0.42, 0.46, [0.42, 0.28, 0.14]); body.box(g * 1.05, high - 0.2, -0.3, 0.14, 0.42, 0.46, [0.42, 0.28, 0.14]);
+    body.limb([-g * 0.7, high + g * 1.0, -0.48], [g * 0.7, high + g * 1.0, -0.48], 0.11, 0.11, [0.45, 0.55, 0.62], 8);
   }
-  const head = new MeshBuilder();
-  head.at(0, 0, 0, 0, 1, 0.75).box(0, 0, 0, girth * 0.8, len * 0.45, girth * 0.9, col).at();
-  head.at(0, len * 0.36, len * 0.2, 0, 1, 1.75).box(0, 0, 0, girth * 0.62, len * 0.36, girth * 0.7, headCol).at();
-  head.box(-girth * 0.36, len * 0.42, len * 0.3, 0.06, 0.06, 0.06, EYE); head.box(girth * 0.36, len * 0.42, len * 0.3, 0.06, 0.06, 0.06, EYE);
-  head.at(0, 0, -girth * 0.3, 0, 1, 0.75).box(0, 0, 0, 0.07, len * 0.5, 0.12, mane).at();
-  if (horns) { head.at(0, len * 0.5, len * 0.12, 0, 1, 0).box(-0.3, 0, 0, 0.5, 0.08, 0.08, [0.9, 0.85, 0.7]).box(0.3, 0, 0, 0.5, 0.08, 0.08, [0.9, 0.85, 0.7]).at(); }
-  else { head.cyl(-girth * 0.3, len * 0.5, len * 0.12, 0.06, 0, 0.18, 4, col); head.cyl(girth * 0.3, len * 0.5, len * 0.12, 0.06, 0, 0.18, 4, col); }
-  const leg = (x, z, joint) => { const b = new MeshBuilder(); b.box(0, -high, 0, girth * 0.42, high + 0.05, girth * 0.42, col); b.box(0, -high, 0, girth * 0.46, 0.12, girth * 0.5, [0.15, 0.12, 0.1]); return { mesh: b.data(), px: x, py: high, pz: z, joint }; };
-  const gx = girth * 0.55, gz = len / 2;
-  return { parts: [{ mesh: body.data(), px: 0, py: 0, pz: 0, joint: 'body' }, { mesh: head.data(), px: 0, py: high + girth * 0.4, pz: len / 2 + girth * 0.5, joint: 'head' },
-    leg(-gx, gz, 'legL'), leg(gx, gz, 'legR'), leg(-gx, -gz, 'legR'), leg(gx, -gz, 'legL')] };
+  if (horns) body.box(0, high + g * 1.05, hz + g * 0.2, g * 2.4, 0.12, 0.14, [0.45, 0.32, 0.18]);
+  // the head pivots at the poll: a long tapering skull to the muzzle, ears, eyes, forelock
+  const head = new MeshBuilder(), hl = headLen, mz = [0, -hl * 0.62, hl * 0.78];
+  head.limb([0, 0, 0], mz, 0.36 * g, 0.24 * g, headCol, 9);
+  head.sphere(mz[0], mz[1] - 0.02, mz[2] + 0.02, 0.25 * g, dark(headCol, 0.8), 8, 0.9);
+  for (const sx of [-1, 1]) {
+    head.sphere(sx * 0.3 * g, -hl * 0.12, hl * 0.2, 0.06 * g + 0.02, EYE, 5);
+    if (horns) head.limb([sx * 0.2 * g, 0.12 * g, -0.02], [sx * (0.9 * g + 0.15), 0.4 * g, 0.12], 0.07, 0.035, [0.9, 0.85, 0.7], 5);
+    else head.limb([sx * 0.18 * g, 0.2 * g, -0.06], [sx * 0.24 * g, 0.2 * g + 0.2, -0.1], 0.05, 0.015, headCol, 5);
+  }
+  if (!horns) head.box(0, 0.05, 0.08, 0.1, 0.12, 0.16, mane);
+  const leg = (x, z, joint, rear) => {
+    const b = new MeshBuilder(), up = rear ? 0.5 * g : 0.38 * g, knee = rear ? [0, -high * 0.5, -0.12] : [0, -high * 0.48, 0.03];
+    b.limb([0, 0, 0], knee, up, 0.13 * g + 0.02, col, 7);
+    b.limb(knee, [0, -high + 0.1, 0.02], 0.11 * g + 0.015, 0.1 * g + 0.012, horns ? col : dark(col, 0.75), 6);
+    b.lathe(0, -high - 0.02, 0.02, [[0.15 * g + 0.02, 0], [0.13 * g + 0.02, 0.12]], 7, HOOF);
+    return { mesh: b.data(), px: x, py: high, pz: z, joint };
+  };
+  const gx = g * 0.5, gz = hz - 0.05;
+  return { parts: [{ mesh: body.data(), px: 0, py: 0, pz: 0, joint: 'body' }, { mesh: head.data(), px: poll[0], py: poll[1], pz: poll[2], joint: 'head' },
+    leg(-gx, gz, 'legL'), leg(gx, gz, 'legR'), leg(-gx, -gz, 'legR', true), leg(gx, -gz, 'legL', true)] };
 }
 
 export function buildPony() {
-  return { kind: 'pony', seat: 1.42, ...quadruped({ len: 1.35, high: 0.95, girth: 0.36, col: [0.66, 0.5, 0.3], mane: [0.18, 0.13, 0.1], headCol: [0.6, 0.45, 0.28], saddle: [0.55, 0.16, 0.12] }) };
+  return { kind: 'pony', seat: 1.42, ...quadruped({ len: 1.3, high: 0.92, girth: 0.34, col: [0.62, 0.44, 0.26], mane: [0.16, 0.12, 0.09], headCol: [0.6, 0.43, 0.25], saddle: [0.55, 0.16, 0.12], headLen: 0.62, neck: 0.62 }) };
 }
 
 export function buildOxCart(load = [0.7, 0.6, 0.35]) {
-  const ox = quadruped({ len: 1.6, high: 0.9, girth: 0.5, col: [0.55, 0.46, 0.38], mane: [0.4, 0.33, 0.28], headCol: [0.5, 0.42, 0.35], horns: true });
+  const ox = quadruped({ len: 1.6, high: 0.85, girth: 0.5, col: [0.55, 0.46, 0.38], mane: [0.4, 0.33, 0.28], headCol: [0.5, 0.42, 0.35], horns: true, headLen: 0.55, neck: 0.25 });
   const cart = new MeshBuilder(), wood = [0.5, 0.36, 0.2];
   cart.box(0, 0.75, -3.0, 1.6, 0.14, 2.2, wood);
   cart.box(-0.78, 0.89, -3.0, 0.08, 0.4, 2.2, dark(wood, 0.85)); cart.box(0.78, 0.89, -3.0, 0.08, 0.4, 2.2, dark(wood, 0.85));
@@ -133,9 +157,11 @@ export function buildOxCart(load = [0.7, 0.6, 0.35]) {
 }
 
 export function buildSheep() {
-  const b = new MeshBuilder();
-  b.sphere(0, 0.62, 0, 0.42, [0.93, 0.92, 0.86], 8, 0.78); b.sphere(0, 0.68, 0.38, 0.17, [0.12, 0.1, 0.1], 6, 1.1);
-  for (const [x, z] of [[-0.18, 0.2], [0.18, 0.2], [-0.18, -0.2], [0.18, -0.2]]) b.box(x, 0, z, 0.07, 0.42, 0.07, [0.15, 0.12, 0.1]);
+  const b = new MeshBuilder(), W = [0.93, 0.92, 0.86];
+  for (const [x, y, z, r] of [[0, 0.62, 0, 0.36], [0, 0.66, 0.22, 0.3], [0, 0.66, -0.22, 0.3], [-0.14, 0.76, 0, 0.26], [0.14, 0.76, 0.05, 0.26]]) b.sphere(x, y, z, r, W, 8, 0.9);
+  b.limb([0, 0.74, 0.42], [0, 0.6, 0.62], 0.13, 0.09, [0.12, 0.1, 0.1], 6);
+  for (const sx of [-1, 1]) b.limb([sx * 0.1, 0.76, 0.46], [sx * 0.24, 0.72, 0.44], 0.04, 0.02, [0.12, 0.1, 0.1], 4);
+  for (const [x, z] of [[-0.16, 0.22], [0.16, 0.22], [-0.16, -0.22], [0.16, -0.22]]) b.limb([x, 0.42, z], [x, 0.02, z], 0.05, 0.04, [0.15, 0.12, 0.1], 5);
   return { kind: 'sheep', parts: [{ mesh: b.data(), px: 0, py: 0, pz: 0, joint: 'body' }] };
 }
 

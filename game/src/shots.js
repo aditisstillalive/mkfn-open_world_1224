@@ -23,15 +23,16 @@ export const JOURNEY = [
 
 const pt = (w) => (typeof w === 'string' ? [placeById(w).x, placeById(w).z] : w);
 
-/** Wear one leg as a walker would: a wandering line through its waypoints, revealing the mist as it goes. */
-export function walkLeg(g, route, passes, rng) {
+/** Wear one leg as a walker would: a wandering line through its waypoints, revealing the mist as it goes.
+ *  `fade` [from, to] makes the feet thin out along it: a road at the start, bent grass where you are now. */
+export function walkLeg(g, route, passes, rng, fade, width = 1) {
   const pts = route.map(pt), line = [];
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 2);
     for (let s = 1; s <= n; s++) {
-      const t = s / n, wob = Math.sin(t * Math.PI) * (valueNoise(t * 4 + i * 3.1, ax * 0.01, 77) - 0.5) * Math.min(40, l * 0.12);
+      const t = s / n, f = fade ? fade[0] + (fade[1] - fade[0]) * ((i - 1 + t) / (pts.length - 1)) ** 0.8 : passes, feet = Math.floor(f) + (rng() < f % 1 ? 1 : 0), wob = Math.sin(t * Math.PI) * (valueNoise(t * 4 + i * 3.1, ax * 0.01, 77) - 0.5) * Math.min(40, l * 0.12);
       const x = ax + (bx - ax) * t - (bz - az) / l * wob, z = az + (bz - az) * t + (bx - ax) / l * wob;
-      for (let k = 0; k < passes; k++) g.wear.stamp(x + (rng() - 0.5) * 1.6, z + (rng() - 0.5) * 1.6, 1.7 + passes * 0.12, 38);
+      for (let k = 0; k < feet; k++) g.wear.stamp(x + (rng() - 0.5) * 1.6 * width, z + (rng() - 0.5) * 1.6 * width, (1.7 + f * 0.12) * width, 38);
       if (s % 5 === 0) g.fog.reveal(x, z, sightRadius(g.terrain.heightAt(x, z) - g.localBase(x, z)));
       line.push([x, z]);
     }
@@ -43,7 +44,7 @@ export function walkLeg(g, route, passes, rng) {
 /** Replay the whole journey, then let the upland answer it: links, lamps, a bridge, markets and travellers. */
 export function replayJourney(g, legs = JOURNEY, opts = {}) {
   const rng = makeRng(31);
-  g.legLines = legs.map((leg) => walkLeg(g, leg.route, leg.passes, rng));
+  g.legLines = legs.map((leg) => walkLeg(g, leg.route, leg.passes, rng, leg.fade, leg.width));
   g.player.distance = g.legLines.reduce((m, l) => m + l.reduce((s, p, i) => s + (i ? Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0), 0);
   for (const id of opts.cairns || []) { g.S.cairns[id] = CAIRN_STONES; const p = placeById(id); g.fog.reveal(p.x, p.z, 270); }
   for (const [id, n] of Object.entries(opts.partial || {})) g.S.cairns[id] = n;
@@ -62,7 +63,10 @@ export function replayJourney(g, legs = JOURNEY, opts = {}) {
 
 /** Each shot: the hour, the weather, where the walker stands and faces, and the camera framing. */
 export const SHOTS = {
-  cover: { hour: 17.25, weather: 'fair', onLeg: [0, 0.55, true], mounted: false, pony: [2.6, 3.2], cam: { back: 6.2, up: 2.1, side: -1.6, lookUp: 3.4, fov: 0.95 },
+  cover: { hour: 17.2, weather: 'fair', skip: [3], frontier: { route: ['wendlow', [1058, 1745], [1096, 1792], [1106, 1842], [1101, 1886]], passes: 8, fade: [10, 1.2], width: 1.2 },
+    onLeg: [7, 1, false], face: 'oldthorn', mounted: false, pony: [4.5, -1.5], cam: { from: [1099, 1894], up: 4.2, at: [1140, 1772], atUp: -6, fov: 1.15 },
+    cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe'], track: 'reach:oldthorn', msg: 'Untrodden ground. The Old Thorn stands somewhere in the mist.' },
+  cover0: { hour: 17.25, weather: 'fair', onLeg: [0, 0.55, true], mounted: false, pony: [2.6, 3.2], cam: { back: 6.2, up: 2.1, side: -1.6, lookUp: 3.4, fov: 0.95 },
     walkers: [['oxcart', 34, 1, -1.6], ['pedlar', 62, 1, 1.2], ['shepherd', 95, -1, 0.5], ['messenger', 140, -1, 0]],
     cairns: ['kettle', 'wendlow', 'millrise', 'oldthorn', 'heronpost', 'reedmere', 'chalkcombe'], partial: { greywether: 3 }, msg: 'A path now joins Wendlow and The Kettle Stones. Travellers will use it.' },
   ford: { hour: 11, weather: 'rain', at: [1000, 1060], face: [1000, 900], mounted: true, cam: { back: 12, up: 4.5, side: 4, lookUp: 2, fov: 1.0 },
@@ -78,8 +82,8 @@ export const SHOTS = {
 function clearSpot(g, line, i0, d, k) {
   const lamps = Object.values(g.S.links).flatMap((L) => L.lamps);
   for (let o = 0; o < 60; o++) for (const i of [i0 + o, i0 - o]) {
-    if (i < 6 || i >= line.length - 6) continue;
-    const a = line[i], b = line[i + d], h = Math.atan2(b[0] - a[0], b[1] - a[1]), c = Math.cos(h), sn = Math.sin(h);
+    if (i < 6 || i >= line.length) continue;
+    const a = line[i], b = line[Math.max(0, Math.min(line.length - 1, i + d))], h = Math.atan2(b[0] - a[0], b[1] - a[1]), c = Math.cos(h), sn = Math.sin(h);
     const ex = a[0] - sn * k.back + c * k.side, ez = a[1] - c * k.back - sn * k.side;
     const blocked = lamps.some(([x, z]) => {
       const vx = a[0] - ex, vz = a[1] - ez, l2 = vx * vx + vz * vz, t = Math.max(0, Math.min(1.6, ((x - ex) * vx + (z - ez) * vz) / l2));
@@ -113,9 +117,13 @@ export function setupShot(g, name, over = {}) {
   if (over.leg !== undefined) s.onLeg = [+over.leg, +(over.t ?? 0.5), over.rev === '1'];
   if (over.hour) s.hour = +over.hour;
   if (over.weather) s.weather = over.weather;
-  for (const k of ['back', 'up', 'side', 'fov']) if (over[k] !== undefined) s.cam[k] = +over[k];
+  for (const k of ['back', 'up', 'side', 'fov', 'lookSide', 'orbit', 'dist', 'aim', 'pitch']) if (over[k] !== undefined) s.cam[k] = +over[k];
   if (over.look !== undefined) s.cam.lookUp = +over.look;
-  replayJourney(g, JOURNEY, s);
+  if (over.ahead !== undefined) s.cam.ahead = +over.ahead;
+  if (over.atx) s.cam.at = [+over.atx, +over.atz];
+  if (over.atUp) s.cam.atUp = +over.atUp;
+  const legs = JOURNEY.filter((_, i) => !(s.skip || []).includes(i));
+  replayJourney(g, s.frontier ? [...legs, s.frontier] : legs, s);
   g.sky.hour = s.hour; g.sky.weather = s.weather; g.sky.next = s.weather; g.sky.blend = 1; g.sky.timer = 1e9;
   g.light = skyLighting(g.sky); g.rain = g.light.rain;
   const p = g.player;
@@ -124,8 +132,10 @@ export function setupShot(g, name, over = {}) {
     const line = g.legLines[s.onLeg[0]], d = s.onLeg[2] ? -6 : 6;
     const i = clearSpot(g, line, Math.floor(s.onLeg[1] * (line.length - 1)), d, s.cam);
     s.onLeg = [s.onLeg[0], i / (line.length - 1), s.onLeg[2]];
-    const a = line[i], b = line[Math.max(0, Math.min(line.length - 1, i + d))];
-    p.x = a[0]; p.z = a[1]; p.heading = Math.atan2(b[0] - a[0], b[1] - a[1]);
+    // face along the line: toward i+d, or (standing at its very end) onward from i-d
+    const a = line[i], j = Math.max(0, Math.min(line.length - 1, i + d)), b = j === i ? line[i - d] : line[j], sg = j === i ? -1 : 1;
+    p.x = a[0]; p.z = a[1]; p.heading = Math.atan2(sg * (b[0] - a[0]), sg * (b[1] - a[1]));
+    if (s.face) { const [fx, fz] = pt(s.face); p.heading = Math.atan2(fx - p.x, fz - p.z); }
   } else { const [fx, fz] = pt(s.face); p.x = s.at[0]; p.z = s.at[1]; p.heading = Math.atan2(fx - p.x, fz - p.z); }
   p.y = g.bridgeAt(p.x, p.z)?.deck ?? g.terrain.heightAt(p.x, p.z);
   p.mounted = s.mounted; p.speed = s.mounted ? 7 : 2.2; p.stride = 1.3; p.ground = 'road';
@@ -135,11 +145,27 @@ export function setupShot(g, name, over = {}) {
   p.pony.y = g.terrain.heightAt(p.pony.x, p.pony.z); p.pony.heading = p.heading; p.pony.speed = s.mounted ? 7 : 0; p.pony.stride = 1.3;
   if (s.hold) { p.speed = 0; p.stride = 0; }
   if (s.walkers && s.onLeg) poseWalkers(g, s);
-  g.tracked = name === 'night' ? 'cairn:kettle' : null;
+  g.tracked = s.track || (name === 'night' ? 'cairn:kettle' : null);
   if (s.msg) say(g, s.msg);
   const k = s.cam, fwd = [sn, c], side = [c, -sn];
   const eye = [p.x - fwd[0] * k.back + side[0] * k.side, p.y + k.up, p.z - fwd[1] * k.back + side[1] * k.side];
   eye[1] = Math.max(eye[1], g.terrain.heightAt(eye[0], eye[2]) + 1.5);
-  const look = [p.x + fwd[0] * 30, p.y + k.lookUp, p.z + fwd[1] * 30];
+  if (k.from) {
+    // a fixed spot on the ground: eye above it, looking at a far point
+    const e = [k.from[0] + (+over.dx || 0), 0, k.from[1] + (+over.dz || 0)];
+    e[1] = Math.max(p.y + k.up, g.terrain.heightAt(e[0], e[2]) + 1.5);
+    const at = [k.at[0], g.terrain.heightAt(k.at[0], k.at[1]) + (k.atUp || 0), k.at[1]];
+    return { eye: e, look: at, fov: k.fov, map: false, places: PLACES.length };
+  }
+  if (k.orbit !== undefined) {
+    // orbit: camera bearing around the walker (degrees from their heading, + to their left); aim: view bearing
+    // aim is measured from the line toward the walker, so the walker sits where aim puts them in the frame
+    const ob = p.heading + k.orbit * Math.PI / 180, pr = (k.pitch || 0) * Math.PI / 180;
+    const e = [p.x + Math.sin(ob) * k.dist, p.y + k.up, p.z + Math.cos(ob) * k.dist];
+    e[1] = Math.max(e[1], g.terrain.heightAt(e[0], e[2]) + 1.5);
+    const ab = Math.atan2(p.x - e[0], p.z - e[2]) + k.aim * Math.PI / 180;
+    return { eye: e, look: [e[0] + Math.sin(ab) * 30, e[1] + Math.tan(pr) * 30, e[2] + Math.cos(ab) * 30], fov: k.fov, map: false, places: PLACES.length };
+  }
+  const ah = k.ahead ?? 30, look = [p.x + fwd[0] * ah - side[0] * (k.lookSide || 0), p.y + k.lookUp, p.z + fwd[1] * ah - side[1] * (k.lookSide || 0)];
   return { eye, look, fov: k.fov, map: !!s.map, ending: !!s.ending, places: PLACES.length };
 }

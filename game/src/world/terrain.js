@@ -90,7 +90,7 @@ export function makeTerrain() {
   // Village greens and landmark footings are flat so buildings sit true.
   for (const p of PLACES) {
     // The level is the mean of the centre and a ring around it, so a green never stands on a cliff-edged plinth.
-    const R = p.kind === 'village' ? 62 : 16, E = p.kind === 'village' ? 2.6 : 2.2;
+    const R = p.kind === 'village' ? 62 : 24, E = p.kind === 'village' ? 2.6 : 2.2;
     let lvl = sample(p.x, p.z) * 2; for (let a = 0; a < 8; a++) lvl += sample(p.x + Math.cos(a) * R * 1.6, p.z + Math.sin(a) * R * 1.6);
     lvl /= 10;
     for (let j = Math.max(0, Math.floor((p.z - R * E) / CELL)); j <= Math.min(N - 1, Math.ceil((p.z + R * E) / CELL)); j++)

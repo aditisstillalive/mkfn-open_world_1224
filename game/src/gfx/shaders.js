@@ -32,14 +32,20 @@ void main() {
   vec2 uv = vPos.xz / 2048.0;
   float n1 = vnoise(vPos.xz * 0.35), n2 = vnoise(vPos.xz * 0.05);
   vec3 base = vCol.rgb * (0.88 + 0.2 * n2 + 0.08 * n1);
-  float w = texture(uWear, uv).r;
-  vec3 bent = base * vec3(1.12, 1.06, 0.78) + vec3(0.04, 0.03, 0.0);
-  vec3 earth = vec3(0.46, 0.35, 0.23) * (0.9 + 0.2 * n1);
-  vec3 road = vec3(0.86, 0.8, 0.66) * (0.93 + 0.1 * n1);
+  // wear blends softly: grass → flattened grass → bare earth → packed road with ruts and stones
+  float w = texture(uWear, uv).r, n3 = vnoise(vPos.xz * 1.7), grain = n1 * 0.6 + n3 * 0.4;
+  vec2 e = vec2(1.0 / 1024.0, 0.0);
+  float edge = abs(texture(uWear, uv + e.xy).r - texture(uWear, uv - e.xy).r) + abs(texture(uWear, uv + e.yx).r - texture(uWear, uv - e.yx).r);
+  // the stages differ in brightness as well as hue, so a trail reads in low gold light: earth darker than grass,
+  // road paler than both
+  vec3 bent = mix(base, vec3(0.72, 0.68, 0.42), 0.3) * (0.97 + 0.12 * n3);
+  vec3 earth = vec3(0.38, 0.28, 0.18) * (0.85 + 0.3 * grain);
+  vec3 road = mix(vec3(0.74, 0.67, 0.52), vec3(0.88, 0.82, 0.68), grain) * (1.0 - 0.2 * smoothstep(0.02, 0.09, edge));
+  road = mix(road, vec3(0.56, 0.55, 0.52), step(0.9, hash(floor(vPos.xz * 2.5))) * 0.7);
   float rocky = vCol.a;
-  vec3 c = mix(base, bent, smoothstep(0.08, 0.2, w));
-  c = mix(c, earth, smoothstep(0.32, 0.5, w + (n1 - 0.5) * 0.1));
-  c = mix(c, road, smoothstep(0.62, 0.8, w + (n1 - 0.5) * 0.08) * (1.0 - rocky * 0.5));
+  vec3 c = mix(base, bent, smoothstep(0.03, 0.22, w + (n3 - 0.5) * 0.08));
+  c = mix(c, earth, smoothstep(0.16, 0.45, w + (grain - 0.5) * 0.2));
+  c = mix(c, road, smoothstep(0.5, 0.95, w + (grain - 0.5) * 0.18) * (1.0 - rocky * 0.5));
   vec3 nrm = normalize(vNor);
   c = light(c, nrm);
   float u = unseen(vPos.xz);
@@ -85,8 +91,8 @@ export const SCATTER_FS = `${COMMON}
 in vec3 vPos; in vec3 vNor; in vec4 vCol; in float vBase; out vec4 o;
 void main() {
   vec3 c = light(vCol.rgb, normalize(vNor)) + vCol.rgb * vCol.a * (0.25 + 1.9 * uNight);
-  float u = unseen(vPos.xz) * (1.0 - smoothstep(3.0, 18.0, vPos.y - vBase));
-  c = mix(c, mistColor(), u * 0.6);
+  float u = unseen(vPos.xz);
+  c = mix(c, mistColor(), u * 0.82);
   o = vec4(distanceFog(c, vPos), 1.0);
 }`;
 

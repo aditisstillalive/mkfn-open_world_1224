@@ -61,6 +61,45 @@ export class MeshBuilder {
     }
     return this;
   }
+  /**
+   * Lathe: a profile [[radius, y], …] (bottom to top) turned about a vertical axis at (x, y, z), smooth-shaded.
+   * sx/sz stretch the section into an oval; folds/fold ripple the edge like cloth (count, depth as a fraction).
+   */
+  lathe(x, y, z, prof, seg, col, { sx = 1, sz = 1, folds = 0, fold = 0, e = 0 } = {}) {
+    const ring = (k, i) => {
+      const a = (i / seg) * Math.PI * 2, r = prof[k][0] * (1 + fold * Math.sin(a * folds) * (k / (prof.length - 1)));
+      return [x + Math.cos(a) * r * sx, y + prof[k][1], z + Math.sin(a) * r * sz];
+    };
+    const nrm = (k, i) => {
+      const a = (i / seg) * Math.PI * 2, k0 = Math.max(0, k - 1), k1 = Math.min(prof.length - 1, k + 1);
+      const dr = prof[k1][0] - prof[k0][0], dy = prof[k1][1] - prof[k0][1] || 1e-3, l = Math.hypot(dr, dy);
+      return [Math.cos(a) * dy / l / sx, -dr / l, Math.sin(a) * dy / l / sz];
+    };
+    for (let k = 0; k < prof.length - 1; k++) for (let i = 0; i < seg; i++) {
+      const p = [ring(k, i), ring(k, i + 1), ring(k + 1, i + 1), ring(k + 1, i)], n = [nrm(k, i), nrm(k, i + 1), nrm(k + 1, i + 1), nrm(k + 1, i)];
+      this.triN(p[0], p[2], p[1], n[0], n[2], n[1], col, e); this.triN(p[0], p[3], p[2], n[0], n[3], n[2], col, e);
+    }
+    const top = prof[prof.length - 1], bot = prof[0];
+    if (top[0] > 0) this.cyl(x, y + top[1], z, top[0] * sx * 0.999, 0, 0.001, seg, col, e, false);
+    if (bot[0] > 0) for (let i = 0; i < seg; i++) this.tri([x, y + bot[1], z], ring(0, i + 1), ring(0, i), col, e);
+    return this;
+  }
+  /** A tapered rounded limb from point a (radius r1) to point b (r2), with ball ends: legs, necks, arms. */
+  limb(a, b, r1, r2, col, seg = 7, e = 0) {
+    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d), u = d.map((v) => v / L);
+    const t = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
+    const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+    let v = cr(u, t); const lv = Math.hypot(...v); v = v.map((c) => c / lv); const w = cr(u, v);
+    const P = (s, ang, r) => { const c = Math.cos(ang) * r, sn = Math.sin(ang) * r; return [a[0] + d[0] * s + v[0] * c + w[0] * sn, a[1] + d[1] * s + v[1] * c + w[1] * sn, a[2] + d[2] * s + v[2] * c + w[2] * sn]; };
+    const N = (ang) => [v[0] * Math.cos(ang) + w[0] * Math.sin(ang), v[1] * Math.cos(ang) + w[1] * Math.sin(ang), v[2] * Math.cos(ang) + w[2] * Math.sin(ang)];
+    for (let i = 0; i < seg; i++) {
+      const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
+      this.triN(P(0, a0, r1), P(1, a0, r2), P(1, a1, r2), N(a0), N(a0), N(a1), col, e);
+      this.triN(P(0, a0, r1), P(1, a1, r2), P(0, a1, r1), N(a0), N(a1), N(a1), col, e);
+    }
+    this.sphere(a[0], a[1], a[2], r1, col, Math.max(5, seg - 1)); this.sphere(b[0], b[1], b[2], r2, col, Math.max(5, seg - 1));
+    return this;
+  }
   /** Gable roof over a w·d footprint whose eaves sit at y, ridge h above, along local x. */
   roof(x, y, z, w, d, h, col, ry = 0, over = 0.4) {
     const c = Math.cos(ry), s = Math.sin(ry), hx = w / 2 + over, hz = d / 2 + over;

@@ -1,18 +1,18 @@
 // Draws a frame: sky, LOD terrain with the wear and mist textures, water, woods, near grass, every place and
 // what villagers built (cairns, lamps, bridges, markets), the travellers, the walker and Burr, then glows.
-import { createGL, makeProgram, makeMesh, setInstances, drawMesh, makeByteTexture, updateByteTexture } from './glContext.js';
+import { createGL, makeProgram, makeMesh, dropMesh, setInstances, drawMesh, makeByteTexture, updateByteTexture } from './glContext.js';
 import * as SH from './shaders.js';
 import { mat4 } from '../core/mat4.js';
 import { buildTerrainMesh, drawTerrain, buildWaterData } from './terrainMesh.js';
 import { scatterMeshes, scatterInstances, grassAround } from './scatter.js';
 import { buildPerson, buildPony, buildOxCart, buildSheep, jointAngle } from './figures.js';
-import { buildPlace, buildCairn, buildLamp, buildBridge, buildMarket, buildCurio } from './landmarkModels.js';
+import { buildPlace, LANDMARK_SCALE, buildCairn, buildLamp, buildBridge, buildMarket, buildCurio } from './landmarkModels.js';
 import { MeshBuilder } from './meshBuilder.js';
 import { HERO, FOLK } from '../data/folk.js';
 import { PLACES, TARNS, BRIDGE_SITES } from '../data/places.js';
 import { WEAR_RES } from '../world/wear.js';
 import { FOG_RES } from '../world/fogOfWar.js';
-import { CAIRN_STONES } from '../world/settlements.js';
+import { CAIRN_STONES, BRIDGE_RISE } from '../world/settlements.js';
 
 export function createRenderer(canvas, g) {
   const gl = createGL(canvas);
@@ -54,6 +54,7 @@ function placeModel(R, g, p) {
   const level = p.kind === 'village' ? Object.values(g.S.links).filter((L) => L.a === p.id || L.b === p.id).length : 0;
   if (R.places[p.id] && R.placeLevel[p.id] === level) return R.places[p.id];
   const built = buildPlace(p, level);
+  dropMesh(R.gl, R.places[p.id]?.m);
   R.places[p.id] = { m: makeMesh(R.gl, built.mesh), glow: built.glow, height: built.height };
   R.placeLevel[p.id] = level;
   return R.places[p.id];
@@ -134,11 +135,12 @@ export function drawFrame(R, g, cam, w, h) {
   for (const pl of PLACES) {
     const ground = g.terrain.heightAt(pl.x, pl.z);
     const pm = placeModel(R, g, pl);
-    if (inFrustum(pl.x, ground + 10, pl.z, 60)) draw(pm.m, mat4.trs(pl.x, ground, pl.z, 0), ground, [1, 1, 1], g.S.visited[pl.id] ? 0 : 0.75);
-    for (const q of pm.glow) glow.push([pl.x + q[0], ground + q[1], pl.z + q[2], q[3], q[4], q[5], q[6]]);
-    if (pl.kind === 'windmill') draw(R.sails, mat4.trs(pl.x, ground + 12.9, pl.z + 3.75, 0, 0, 1, g.time * 0.7), ground, [1, 1, 1], 0.8);
+    const sc = LANDMARK_SCALE[pl.kind] || 1, mist = g.S.visited[pl.id] ? 0 : 0.75;
+    if (inFrustum(pl.x, ground + 10 * sc, pl.z, 60 * sc)) draw(pm.m, mat4.trs(pl.x, ground, pl.z, 0, 0, sc), ground, [1, 1, 1], mist);
+    for (const q of pm.glow) glow.push([pl.x + q[0] * sc, ground + q[1] * sc, pl.z + q[2] * sc, q[3], q[4], q[5], q[6] * sc]);
+    if (pl.kind === 'windmill') draw(R.sails, mat4.trs(pl.x, ground + 12.9 * sc, pl.z + 3.75 * sc, 0, 0, sc, g.time * 0.7), ground, [1, 1, 1], mist);
     const stones = g.S.cairns[pl.id] || 0;
-    const cx = pl.x + (pl.kind === 'village' ? 0 : 9), cz = pl.z + (pl.kind === 'village' ? 12 : 9);
+    const cx = pl.x + (pl.kind === 'village' ? 0 : 9 * sc), cz = pl.z + (pl.kind === 'village' ? 12 : 9 * sc);
     if (g.S.visited[pl.id]) draw(R.cairns[Math.min(CAIRN_STONES, stones)], mat4.trs(cx, g.terrain.heightAt(cx, cz), cz, 0.4), ground);
     if (g.S.markets[pl.id]) {
       if (!R.markets[pl.id]) R.markets[pl.id] = makeMesh(gl, buildMarket(pl.region));
@@ -149,7 +151,7 @@ export function drawFrame(R, g, cam, w, h) {
     const prog = g.S.bridges[o.site.id];
     if (prog === undefined) continue;
     const step = Math.round(prog * 12);
-    if (!R.bridges[o.site.id] || R.bridges[o.site.id].step !== step) R.bridges[o.site.id] = { step, m: makeMesh(gl, buildBridge(o.g.half, step / 12)) };
+    if (!R.bridges[o.site.id] || R.bridges[o.site.id].step !== step) { dropMesh(gl, R.bridges[o.site.id]?.m); R.bridges[o.site.id] = { step, m: makeMesh(gl, buildBridge(o.g.half, step / 12, o.endA - o.deck, o.endB - o.deck, BRIDGE_RISE)) }; }
     draw(R.bridges[o.site.id].m, mat4.trs(o.g.x, o.deck, o.g.z, Math.atan2(o.g.ax, o.g.az)), o.deck - 3);
     if (prog < 1) figure(R.folk.mason, o.g.x + o.g.ax * (o.g.half + 3), g.terrain.heightAt(o.g.x + o.g.ax * (o.g.half + 3), o.g.z + o.g.az * (o.g.half + 3)), o.g.z + o.g.az * (o.g.half + 3), Math.atan2(-o.g.ax, -o.g.az), g.time * 3, 0.4);
   }

@@ -4,6 +4,7 @@ import { PLACES, BRIDGE_SITES, RIVERS, placeById } from '../data/places.js';
 import { floodTerritories, territoryContacts, contactPath, ownerNear, linkedGroups, pathLength, NET_CELL } from './roadNetwork.js';
 import { ROAD } from './wear.js';
 
+export const BRIDGE_RISE = 1.6;
 export const CAIRN_STONES = 5, CAIRN_REVEAL = 270, LAMP_TRIPS = 2, LAMP_SPACING = 46;
 
 export function makeSettlements() {
@@ -26,15 +27,18 @@ export function makeBridgeLookup(S, terrain) {
   const geo = BRIDGE_SITES.map((s) => ({ site: s, g: bridgeGeometry(s) }));
   for (const o of geo) {
     const { g } = o;
-    o.deck = Math.max(terrain.heightAt(g.x + g.ax * g.half, g.z + g.az * g.half), terrain.heightAt(g.x - g.ax * g.half, g.z - g.az * g.half)) + 0.4;
+    // each end of the deck sits on its own bank; the span arches between them
+    o.endA = terrain.heightAt(g.x - g.ax * g.half, g.z - g.az * g.half) + 0.15;
+    o.endB = terrain.heightAt(g.x + g.ax * g.half, g.z + g.az * g.half) + 0.15;
+    o.deck = (o.endA + o.endB) / 2;
+    o.deckAt = (along) => { const t = along / g.half; return o.endA + (o.endB - o.endA) * (t + 1) / 2 + BRIDGE_RISE * (1 - t * t); };
   }
   const bridgeAt = (x, z) => {
     for (const o of geo) {
       if (!(S.bridges[o.site.id] >= 1)) continue;
       const rx = x - o.g.x, rz = z - o.g.z, along = rx * o.g.ax + rz * o.g.az, side = -rx * o.g.az + rz * o.g.ax;
       if (Math.abs(along) <= o.g.half && Math.abs(side) <= o.g.width * 0.5 + 0.6) {
-        const t = Math.abs(along) / o.g.half;
-        return { id: o.site.id, deck: o.deck + 1.2 * (1 - t * t) };
+        return { id: o.site.id, deck: o.deckAt(along) };
       }
     }
     return null;
@@ -131,7 +135,9 @@ export function stepBridges(S, dt, wear, lookup) {
     if (v === undefined || v >= 1) continue;
     S.bridges[o.site.id] = Math.min(1, v + dt / 45);
     if (S.bridges[o.site.id] >= 1) {
-      const g = o.g; wear.trace(g.x - g.ax * (g.half + 6), g.z - g.az * (g.half + 6), g.x + g.ax * (g.half + 6), g.z + g.az * (g.half + 6), 2.4, 400, ROAD);
+      // pave only the approaches on each bank, never the riverbed under the span
+      const g = o.g;
+      for (const sd of [-1, 1]) wear.trace(g.x + sd * g.ax * (g.half - 1), g.z + sd * g.az * (g.half - 1), g.x + sd * g.ax * (g.half + 14), g.z + sd * g.az * (g.half + 14), 2.4, 400, ROAD);
       events.push(`${o.site.name} is finished. The far bank is open.`);
     }
   }

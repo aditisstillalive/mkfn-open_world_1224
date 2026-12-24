@@ -122,6 +122,10 @@ const BUILDERS = {
   },
 };
 
+/** How much each landmark kind is enlarged, so its silhouette reads from across the upland and pulls you on. */
+export const LANDMARK_SCALE = { village: 1, greattree: 1.9, windmill: 2, stones: 1.6, arch: 2.2, belltower: 2, beacon: 1.8, stilthut: 1.6,
+  obelisk: 2, barrow: 1.4, tower: 2.3, shrine: 1.8, lighthouse: 2.3, summit: 2 };
+
 /** Model of a place of the given kind; `level` grows a village with its links. */
 export function buildPlace(place, level = 0) {
   const b = new MeshBuilder(), glow = [];
@@ -147,19 +151,22 @@ export function buildLamp() {
   return b.data();
 }
 
-/** A bridge across a stream along local z, `half` metres to each bank; below 1, scaffold and a half-built deck. */
-export function buildBridge(half, progress) {
-  const b = new MeshBuilder(), seg = 12, done = Math.floor(seg * Math.min(1, progress));
+/** A stone bridge along local z from bank (z = -half, height ya) to bank (z = half, yb), arched by `rise`.
+ *  Heights are relative to the model origin. Below progress 1: the arch ribs and a scaffold, deck still open. */
+export function buildBridge(half, progress, ya, yb, rise) {
+  const b = new MeshBuilder(), seg = 16, done = Math.floor(seg * Math.min(1, progress));
+  const y = (z) => { const t = z / half; return ya + (yb - ya) * (t + 1) / 2 + rise * (1 - t * t); };
   for (let i = 0; i < seg; i++) {
-    const t0 = -half + (2 * half * i) / seg, t1 = -half + (2 * half * (i + 1)) / seg, tm = (t0 + t1) / 2;
-    const y = 1.2 * (1 - (tm / half) ** 2);
+    const z0 = -half - 3 + ((2 * half + 6) * i) / seg, z1 = z0 + (2 * half + 6) / seg, zm = (z0 + z1) / 2, l = z1 - z0;
+    const tilt = Math.atan2(y(z1) - y(z0), l), ym = y(zm);
     if (i < done || progress >= 1) {
-      b.box(0, y + 0.1, tm, 8, 0.5, t1 - t0 + 0.05, STONE);
-      b.box(-3.9, y + 0.6, tm, 0.35, 0.9, t1 - t0 + 0.05, DARKSTONE); b.box(3.9, y + 0.6, tm, 0.35, 0.9, t1 - t0 + 0.05, DARKSTONE);
-    } else b.box(0, y + 0.3, tm, 0.3, 0.3, t1 - t0, WOOD);
+      b.at(0, ym, zm, 0, 1, -tilt).box(0, -0.45, 0, 7.6, 0.55, l + 0.12, STONE).box(-3.7, 0.05, 0, 0.4, 0.75, l + 0.12, DARKSTONE).box(3.7, 0.05, 0, 0.4, 0.75, l + 0.12, DARKSTONE).at();
+    } else b.at(0, ym, zm, 0, 1, -tilt).box(-3, -0.4, 0, 0.3, 0.3, l, WOOD).box(3, -0.4, 0, 0.3, 0.3, l, WOOD).at();
   }
-  for (const t of [-half * 0.35, half * 0.35]) b.box(0, -4, t, 7, 4.8, 2.4, DARKSTONE);
-  if (progress < 1) for (const t of [-half * 0.6, 0, half * 0.6]) b.box(4.6, -3, t, 0.25, 7, 0.25, WOOD).box(-4.6, -3, t, 0.25, 7, 0.25, WOOD);
+  // the arch ring under the span and two cutwaters standing in the stream
+  for (let i = 0; i <= 10; i++) { const z = -half * 0.8 + (1.6 * half * i) / 10; b.box(0, y(z) - 2.2, z, 7.2, 1.6, 1.6 * half / 10 + 0.1, DARKSTONE); }
+  for (const z of [-half * 0.45, half * 0.45]) b.box(0, Math.min(ya, yb) - 5, z, 6.4, y(z) - Math.min(ya, yb) + 3.2, 2.4, DARKSTONE);
+  if (progress < 1) for (const z of [-half * 0.6, 0, half * 0.6]) b.box(4.4, y(z) - 6, z, 0.25, 7, 0.25, WOOD).box(-4.4, y(z) - 6, z, 0.25, 7, 0.25, WOOD);
   return b.data();
 }
 
