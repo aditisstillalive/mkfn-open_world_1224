@@ -35,7 +35,7 @@ export function lookoutPose(T, x, z, t = 0, back = 4.9, up = 5.3) {
   const ex = x - s * back + c * 1.5, ez = z - c * back - s * 1.5;
   // aim a little below the village so land fills the frame
   const r = d(v);
-  return [[ex, Math.max(y + up, T.heightAt(ex, ez) + 1.5), ez], [x + s * r, T.heightAt(v.x, v.z) - r * 0.077, z + c * r]];
+  return [[ex, Math.max(y + up, T.heightAt(ex, ez) + 1.5), ez], [x + s * r, T.heightAt(v.x, v.z) - r * 0.118, z + c * r]];
 }
 
 /** Advance the look-out; false once it ends (7 s, or a step or real look after 0.5 s). */
