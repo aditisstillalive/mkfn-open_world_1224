@@ -42,7 +42,7 @@ void main() {
   vec3 n = normalize(vNor), v = normalize(uCam - vPos);
   vec3 c = light(vCol.rgb, n) + vCol.rgb * vCol.a * (0.25 + 1.9 * uNight);
   // warm rim where a form turns away from the eye, strongest against a low sun
-  c += uSunCol * pow(1.0 - max(dot(n, v), 0.0), 3.0) * (0.12 + 0.55 * max(dot(-v, uSun), 0.0)) * 0.7;
+  c += uSunCol * pow(1.0 - max(dot(n, v), 0.0), 3.0) * (0.12 + 0.9 * max(dot(-v, uSun), 0.0)) * 0.8;
   ${fogged(k)}
 }`;
 
@@ -55,21 +55,20 @@ void main() {
   vec2 uv = vPos.xz / 2048.0;
   float n1 = vnoise(vPos.xz * 0.35), n2 = vnoise(vPos.xz * 0.05);
   vec3 base = vCol.rgb * (0.88 + 0.2 * n2 + 0.08 * n1);
-  // grass → bent → earth → road; on worn ground, the road's direction from the wear's curvature in four
-  // directions (a doubled-angle average) lays ruts along it, and the busiest wear nearby hides bent grass by roads
+  // grass → bent → earth → road; the busiest wear nearby hides bent grass by roads, and on a road's core
+  // two soft wheel lines run where the smoothed wear crosses its top, one each side of the crown
   float w = texture(uWear, uv).r, n3 = vnoise(vPos.xz * 1.7), n4 = vnoise(vPos.xz * 4.3), grain = n1 * 0.6 + n3 * 0.4;
-  vec2 ori = vec2(0.0), across = vec2(1.0, 0.0); float near = w;
-  if (w > 0.02) {
-    for (int k = 0; k < 4; k++) {
-      float a = float(k) * 0.7854, wa = texture(uWear, uv + vec2(cos(a), sin(a)) * 0.004).r, wb = texture(uWear, uv - vec2(cos(a), sin(a)) * 0.004).r;
-      near = max(near, max(wa, wb)); ori += max(0.0, 2.0 * w - wa - wb) * vec2(cos(2.0 * a), sin(2.0 * a));
-    }
-    float th = atan(ori.y, ori.x) * 0.5; across = vec2(cos(th), sin(th));
+  float near = w, ws = w;
+  if (w > 0.02) for (int k = 0; k < 4; k++) {
+    vec2 d = vec2(cos(float(k) * 1.5708), sin(float(k) * 1.5708));
+    near = max(near, max(texture(uWear, uv + d * 0.004).r, texture(uWear, uv - d * 0.004).r));
+    if (w > 0.7) ws += texture(uWear, uv + d * 0.0008).r;
   }
+  ws = w > 0.7 ? ws / 5.0 : w;
   float edge = length(vec2(dFdx(w), dFdy(w))) / max(length(fwidth(vPos.xz)), 0.01) * 2.0;
   vec3 bent = mix(base, vec3(0.84, 0.78, 0.5), 0.45) * (0.97 + 0.12 * n3);
-  vec3 earth = vec3(0.4, 0.3, 0.2) * (0.8 + 0.35 * grain);
-  float rut = smoothstep(0.58, 0.85, vnoise(vec2(dot(vPos.xz, vec2(-across.y, across.x)) * 0.1, dot(vPos.xz, across) * 1.5)));
+  vec3 earth = vec3(0.5, 0.4, 0.28) * (0.8 + 0.3 * grain);
+  float rut = exp(-pow((ws - 0.93) / 0.035, 2.0)) * (0.7 + 0.3 * n3);
   vec3 road = mix(vec3(0.7, 0.63, 0.49), vec3(0.86, 0.8, 0.66), grain) * (1.0 - 0.24 * rut) * (1.0 - 0.18 * smoothstep(0.03, 0.12, edge));
   vec2 sc = vPos.xz * 2.6, sf = fract(sc) - 0.5;
   road = mix(road, vec3(0.58, 0.57, 0.53) * (0.85 + 0.4 * sf.y), step(0.93, hash(floor(sc))) * (1.0 - smoothstep(0.2, 0.36, length(sf))));
@@ -134,16 +133,30 @@ void main() { if (vFade < 0.5) discard; vec3 c = light(vCol, vec3(0, 1, 0));
   ${fogged('unseen(vPos.xz) * 0.85')} }`;
 
 const WATER_FS = `${COMMON}
-uniform vec3 uZenith, uHorizon;
+uniform vec3 uZenith, uHorizon; uniform vec4 uSplash;
 in vec3 vPos; in vec4 vCol; out vec4 o;
 void main() {
-  vec2 q = vPos.xz * 0.12 + vec2(uTime * 0.25 * vCol.a, uTime * 0.07);
-  vec3 n = normalize(vec3(vnoise(q) - 0.5, 3.0, vnoise(q + 7.3) - 0.5));
-  vec3 v = normalize(uCam - vPos);
+  // two drifting ripple layers tilt the normal; the surface mirrors the sky at the reflected angle,
+  // and running water (vCol.a) breaks into foam where the ripples crest
+  vec2 q = vPos.xz * 0.3 + vec2(uTime * 0.5 * vCol.a, uTime * 0.11), q2 = vPos.xz * vec2(1.1, 0.8) - vec2(uTime * 0.21, uTime * 0.9 * vCol.a);
+  float r1 = vnoise(q), r2 = vnoise(q2);
+  vec3 n = normalize(vec3((r1 - 0.5) + (r2 - 0.5) * 0.6, 2.2, (vnoise(q + 7.3) - 0.5) + (vnoise(q2 + 3.1) - 0.5) * 0.6));
+  vec3 v = normalize(uCam - vPos), rv = reflect(-v, n);
   float fres = pow(1.0 - max(dot(n, v), 0.0), 3.0);
   vec3 deep = vec3(0.07, 0.17, 0.2) * (uAmb + uSunCol * 0.5);
-  vec3 sky = mix(uHorizon, uZenith, 0.35);
-  vec3 c = mix(deep, sky, 0.25 + 0.65 * fres);
+  vec3 sky = mix(uHorizon, uZenith, clamp(rv.y * 2.2, 0.0, 1.0));
+  vec3 c = mix(deep, sky, 0.3 + 0.6 * fres);
+  // a galloping pony (uSplash: x, z, heading, strength) churns foam: rings from its hooves and a streaked wake
+  vec2 sd = vPos.xz - uSplash.xy, fw = vec2(sin(uSplash.z), cos(uSplash.z));
+  float sr = length(sd), foam = 0.0;
+  if (uSplash.w > 0.0 && sr < 30.0) {
+    float along = -dot(sd, fw), acr = abs(dot(sd, vec2(fw.y, -fw.x)));
+    float ring = (0.5 + 0.5 * sin(sr * 7.0 - uTime * 11.0)) * exp(-sr * 0.7);
+    float wake = smoothstep(0.45, 0.8, vnoise(vec2(acr * 2.5, along * 0.5 - uTime * 3.0))) * exp(-acr * 0.8 - max(along, 0.0) * 0.18) * step(-0.6, along);
+    foam = clamp(ring * 0.7 + wake + exp(-sr * sr * 0.6) * 0.7, 0.0, 1.0) * uSplash.w * (0.65 + 0.35 * r2);
+  }
+  foam = max(foam, max(smoothstep(0.82, 0.95, r1 * 0.6 + r2 * 0.6) * min(1.0, vCol.a) * 0.35, clamp(vCol.a - 1.0, 0.0, 1.0) * (0.45 + 0.4 * r2)));
+  c = mix(c, vec3(0.97, 0.98, 0.98) * (uAmb + uSunCol * 0.8), foam * 0.95);
   vec3 h = normalize(uSun + v);
   c += uSunCol * pow(max(dot(n, h), 0.0), 120.0) * 1.4;
   ${fogged('unseen(vPos.xz) * 0.85', '0.86')}
@@ -163,7 +176,7 @@ void main() {
   vec3 c = mix(uHorizon, uZenith, pow(clamp(t, 0.0, 1.0), 0.55));
   c = mix(c, uFogCol, smoothstep(0.12, -0.02, t));
   float sd = max(dot(dir, uSun), 0.0);
-  c += uSunCol * (pow(sd, 2600.0) * 9.0 + pow(sd, 12.0) * 0.35 + pow(sd, 3.0) * 0.12 * uDusk);
+  c += uSunCol * (smoothstep(0.99984, 0.99991, sd) * 7.0 + pow(sd, 900.0) * 0.8 + pow(sd, 12.0) * 0.35 + pow(sd, 3.0) * 0.12 * uDusk);
   // at night the light comes from the moon: a pale disc with a soft ring
   c += vec3(0.85, 0.9, 1.0) * uNight * (smoothstep(0.99955, 0.9997, sd) * 1.6 + pow(sd, 220.0) * 0.12);
   if (t > 0.0) {
@@ -185,7 +198,7 @@ const GLOW_VS = `
 uniform mat4 uViewProj; uniform float uScreenH; uniform vec3 uCam;
 in vec3 aPos; in vec4 aCol; out vec4 vCol;
 void main() { gl_Position = uViewProj * vec4(aPos, 1.0); float d = length(aPos - uCam);
-  gl_PointSize = clamp(aCol.a * uScreenH * 2.4 / max(d, 1.0), 2.5, 90.0); vCol = aCol; }`;
+  gl_PointSize = clamp(aCol.a * uScreenH * 2.4 / max(d, 1.0), 2.5, 70.0); vCol = aCol; }`;
 
 const GLOW_FS = `
 uniform float uNight; in vec4 vCol; out vec4 o;

@@ -7,6 +7,7 @@ import { scatterMeshes, scatterInstances, grassAround } from './scatter.js';
 import { buildPerson, buildPony, buildOxCart, buildSheep, jointAngle } from './figures.js';
 import { buildPlace, LANDMARK_SCALE, buildFords, buildCairn, buildLamp, buildBridge, buildMarket, buildCurio } from './landmarkModels.js';
 import { MeshBuilder } from './meshBuilder.js';
+import { hedgeRuns } from '../world/fields.js';
 import { HERO, FOLK } from '../data/folk.js';
 import { PLACES, TARNS, FORDS } from '../data/places.js';
 import { WEAR_RES } from '../world/wear.js';
@@ -22,7 +23,7 @@ export function createRenderer(canvas, g) {
     gl.useProgram(P[k].p); gl.uniform1i(P[k].u.uMist, 1); gl.uniform1i(P[k].u.uHeight, 2);
   }
   const T = g.terrain, sm = scatterMeshes(), si = scatterInstances(T);
-  const R = { gl, P, canvas, stats: { tris: 0, draws: 0 }, places: {}, cairnAt: {}, bridges: {}, markets: {}, curios: {}, lampKey: '', grassAt: [-1e9, -1e9] };
+  const R = { gl, P, canvas, stats: { tris: 0, draws: 0 }, places: {}, cairnAt: {}, bridges: {}, markets: {}, curios: {}, lampKey: null, grassAt: [-1e9, -1e9] };
   R.terrain = buildTerrainMesh(gl, T);
   R.water = makeMesh(gl, buildWaterData(T, TARNS));
   R.wearTex = makeByteTexture(gl, WEAR_RES, g.wear.grid);
@@ -35,7 +36,6 @@ export function createRenderer(canvas, g) {
   R.scatter = Object.keys(si).map((k) => { const m = makeMesh(gl, sm[k]); setInstances(gl, m, si[k]); return m; });
   R.scatterCount = Object.values(si).reduce((n, a) => n + a.length / 12, 0);
   R.tuft = makeMesh(gl, sm.tuft); R.stone = makeMesh(gl, sm.rock);
-  R.spray = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.86, 0.93, 0.98], 5, 0.7).data());
   R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.78, 0.68, 0.52], 5, 0.75).data());
   const upload = (fig) => ({ ...fig, parts: fig.parts.map((p) => ({ ...p, m: makeMesh(gl, p.mesh) })) });
   R.hero = upload(buildPerson(HERO)); R.pony = upload(buildPony()); R.sheep = upload(buildSheep()); R.oxcart = upload(buildOxCart());
@@ -43,6 +43,7 @@ export function createRenderer(canvas, g) {
   R.cairns = [0, 1, 2, 3, 4, 5].map((n) => makeMesh(gl, buildCairn(n)));
   R.lamp = makeMesh(gl, buildLamp());
   R.fords = makeMesh(gl, buildFords(FORDS, T, (f) => bridgeGeometry({ ...f, river: 'wend' })));
+  R.hedges = [];
   const sails = new MeshBuilder();
   for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2; sails.at(0, 0, 0, Math.PI / 2, 1, a).box(0, 0.4, 0, 0.25, 9, 0.12, [0.4, 0.3, 0.2]).box(0.75, 2.5, 0, 1.4, 6.5, 0.05, [0.92, 0.9, 0.85]); }
   R.sails = makeMesh(gl, sails.data());
@@ -69,6 +70,26 @@ function frustumPlanes(m) {
 }
 
 /** Render one frame of game state `g` from camera `cam`; returns the viewProj for HUD projection. */
+/** Hedges on the field edges, broken wherever the ground is worn; one mesh per village, culled by its centre.
+ *  Rebuilt when the road network changes. */
+function buildHedges(R, g) {
+  const T = g.terrain, runs = hedgeRuns();
+  for (const h of R.hedges) dropMesh(R.gl, h.m);
+  R.hedges = PLACES.filter((p) => p.kind === 'village').map((v) => {
+    const b = new MeshBuilder();
+    for (const [x0, z0, x1, z1] of runs) {
+      if (Math.hypot((x0 + x1) / 2 - v.x, (z0 + z1) / 2 - v.z) > 200) continue;
+      const l = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(l / 8), ry = Math.atan2(x1 - x0, z1 - z0);
+      for (let k = 0; k < n; k++) {
+        const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, h = 0.6 + Math.abs(Math.sin(x * 0.7 + z)) * 0.4;
+        if (T.waterDepthAt(x, z) > 0 || T.slopeAt(x, z) > 0.3 || g.wear.at(x, z) > 30) continue;
+        b.box(x, T.heightAt(x, z) - 0.3, z, 0.9 + (k % 2) * 0.3, h + 0.3, l / n + 0.2, [0.27, 0.38 + (k % 3) * 0.03, 0.17], 0, ry);
+      }
+    }
+    return { m: makeMesh(R.gl, b.data()), x: v.x, y: T.heightAt(v.x, v.z), z: v.z };
+  });
+}
+
 export function drawFrame(R, g, cam, w, h) {
   const { gl, P } = R, L = g.light, T = g.terrain, links = Object.values(g.S.links);
   if (R.canvas.width !== w || R.canvas.height !== h) { R.canvas.width = w; R.canvas.height = h; }
@@ -103,7 +124,7 @@ export function drawFrame(R, g, cam, w, h) {
   // lamps along busy links, instanced through the scatter shader
   const lampKey = links.map((Lk) => Lk.lamps.length).join(',');
   if (lampKey !== R.lampKey) {
-    R.lampKey = lampKey; const inst = [];
+    R.lampKey = lampKey; buildHedges(R, g); const inst = [];
     for (const Lk of links) for (const [x, z] of Lk.lamps) inst.push(x, T.heightAt(x, z), z, 0, 1, 1, 1, 1, 0, 0, 0, 0);
     setInstances(gl, R.lamp, new Float32Array(inst));
   }
@@ -143,7 +164,7 @@ export function drawFrame(R, g, cam, w, h) {
     // a landmark's cairn stands on its side toward the nearest village, where the look-out faces
     const [cx, cz] = R.cairnAt[pl.id] ||= village ? [pl.x, pl.z + 12] : (() => {
       const v = PLACES.filter((q) => q.kind === 'village').sort((a, b) => Math.hypot(a.x - pl.x, a.z - pl.z) - Math.hypot(b.x - pl.x, b.z - pl.z))[0], l = Math.hypot(v.x - pl.x, v.z - pl.z);
-      const r = (pl.kind === 'stones' ? 16 : 9) * sc;
+      const r = (pl.kind === 'stones' ? 19.5 : 9) * sc;
       return [pl.x + (v.x - pl.x) / l * r, pl.z + (v.z - pl.z) / l * r];
     })();
     if (g.S.visited[pl.id]) draw(R.cairns[Math.min(CAIRN_STONES, g.S.cairns[pl.id] || 0)], mat4.trs(cx, T.heightAt(cx, cz), cz, 0.4), ground);
@@ -153,6 +174,8 @@ export function drawFrame(R, g, cam, w, h) {
     }
   }
   draw(R.fords, mat4.trs(0, 0, 0, 0), 0);
+  // hedges stand low wherever they are, so the unseen mist covers them whole (a base above them all)
+  for (const h of R.hedges) if (inFrustum(h.x, h.y, h.z, 200)) draw(h.m, mat4.trs(0, 0, 0, 0), 1e4);
   for (const o of g.bridges.geo) {
     const done = g.S.bridges[o.site.id], id = o.site.id, G = o.g;
     if (done === undefined) continue;
@@ -181,14 +204,14 @@ export function drawFrame(R, g, cam, w, h) {
   for (const v of g.villagers) figure(R.folk[v.type.id], v.x, T.heightAt(v.x, v.z), v.z, v.heading + Math.sin(g.time * 0.3 + v.x) * 0.6, g.time * 1.5, 0.15);
   const q = p.pony;
   figure(R.pony, q.x, q.y, q.z, q.heading, q.stride * 1.15, Math.min(1, q.speed / 4));
-  // a fast pony throws spray in water and dust from worn ground: low-poly puffs that rise and shrink behind it
+  // a fast pony kicks up puffs of dust on worn ground (in a ford the water draws its foam)
   const wet = T.waterDepthAt(q.x, q.z) > 0.05;
-  if (q.speed > 4 && (wet || g.wear.at(q.x, q.z) > 90)) {
-    const sh = Math.sin(q.heading), ch = Math.cos(q.heading), y0 = wet ? T.waterLevelAt(q.x, q.z) : q.y;
-    for (let i = 0; i < 16; i++) {
-      const ph = (g.time * 1.6 + i / 16) % 1, side = (((i * 7) % 16) / 16 - 0.5) * 1.6, back = (i % 2 ? 0.7 : -0.6) + ph * (wet ? 1.2 : 2.6);
-      const s = (wet ? 0.15 : 0.3 + ph * 0.45) * (1 - ph * 0.7), y = y0 + (wet ? Math.sin(ph * Math.PI) * 1.1 : 0.2 + ph * 0.7);
-      draw(wet ? R.spray : R.dust, mat4.trs(q.x - sh * back + ch * side, y, q.z - ch * back - sh * side, i, 0, s), y);
+  if (q.speed > 4 && !wet && g.wear.at(q.x, q.z) > 90) {
+    const sh = Math.sin(q.heading), ch = Math.cos(q.heading), y0 = q.y, at = (back, side) => [q.x - sh * back + ch * side, q.z - ch * back - sh * side];
+    for (let i = 0; i < 12; i++) {
+      const ph = (g.time * 1.4 + i / 12) % 1, side = (((i * 7) % 12) / 12 - 0.5) * 1.4;
+      const [x, z] = at((i % 2 ? 0.7 : -0.6) + ph * 2.6, side), y = y0 + 0.2 + ph * 0.7;
+      draw(R.dust, mat4.trs(x, y, z, i, 0, (0.3 + ph * 0.45) * (1 - ph * 0.7)), y);
     }
   }
   if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, armL: -0.5, armR: -0.5 });
@@ -205,7 +228,8 @@ export function drawFrame(R, g, cam, w, h) {
     setUniforms(gl, mu, { uShadow: 0 });
     gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.STENCIL_TEST); gl.depthMask(true);
   }
-  common(P.water, { uZenith: L.zenith, uHorizon: L.horizon });
+  const wade = q.speed > 4 && T.waterDepthAt(q.x, q.z) > 0.05;
+  common(P.water, { uZenith: L.zenith, uHorizon: L.horizon, uSplash: [q.x, q.z, q.heading, wade ? Math.min(1, (q.speed - 4) / 3) : 0] });
   drawMesh(gl, R.water);
   for (const Lk of links) for (const [x, z] of Lk.lamps) addGlow(x + 0.6, T.heightAt(x, z) + 2.38, z, 1, 0.78, 0.42, 3.2);
   if (glow.length) {

@@ -11,10 +11,13 @@ const lit = (x, y, z, r) => [x, y, z, 1, 0.75, 0.4, r];
 function house(b, glow, x, z, ry, w, d, h, wall, roof, rng) {
   const P = turn(x, 0, z, ry);
   b.box(x, -0.5, z, w, h + 0.5, d, wall, 0, ry).roof(x, h, z, w, d, h * 0.75, roof, ry);
-  b.box(...P(0, 0, d / 2 + 0.03), 0.9, 1.8, 0.08, WOOD, 0, ry);
-  for (const lx of [-w / 3, w / 3]) {
-    const [wx, , wz] = P(lx, 0, d / 2 + 0.04); b.box(wx, 1.2, wz, 0.7, 0.7, 0.08, WINDOW, 1, ry);
-    if (rng() < 0.8) glow.push(lit(wx, 1.55, wz, 2.2));
+  const [dx, , dz] = P(0, 0, d / 2 + 0.03); b.box(dx, 0, dz, 0.9, 1.8, 0.08, WOOD, 0, ry);
+  if (rng() < 0.6) { const [px, , pz] = P(0, 0, d / 2 + 2.2); glow.push([px, 0.3, pz, 1, 0.7, 0.35, 2.6]); }
+  // windows on every wall, most of them lit
+  for (const [lx, lz, side] of [[-w / 3, d / 2, 0], [w / 3, d / 2, 0], [-w / 4, -d / 2, 0], [w / 4, -d / 2, 0], [w / 2, 0, 1], [-w / 2, 0, 1]]) {
+    const [wx, , wz] = P(lx + Math.sign(lx) * 0.04 * side, 0, lz + Math.sign(lz) * 0.04), q = side ? ry + Math.PI / 2 : ry;
+    b.box(wx, 1.2, wz, 0.7, 0.7, 0.08, WINDOW, 1, q);
+    if (rng() < 0.5) glow.push(lit(wx, 1.55, wz, 1.6));
   }
   b.box(...P(w * 0.3, h, 0), 0.6, h * 0.75 + 1.1, 0.6, DARKSTONE, 0, ry);
 }
@@ -28,7 +31,12 @@ const BUILDERS = {
     }
     // the moot hall with its bell turret, and the well
     b.box(0, -0.5, -8, 9, 6.5, 7, wall).roof(0, 6, -8, 9, 7, 4, roof).box(0, 9.5, -8, 2.2, 4.5, 2.2, WOOD).cyl(0, 14, -8, 1.7, 0, 3.2, 4, roof);
-    b.box(0, 11, -6.85, 0.9, 0.9, 0.1, WINDOW, 1); glow.push([0, 11.4, -6.7, 1, 0.8, 0.4, 3]);
+    b.box(0, 11, -6.85, 0.9, 0.9, 0.1, WINDOW, 1); glow.push([0, 11.4, -6.7, 1, 0.8, 0.4, 1.4]);
+    // tall lit windows and a lit door on the hall, with warm light pooled on the ground before it
+    b.box(0, -0.4, -4.45, 1.6, 2.8, 0.1, [0.95, 0.66, 0.3], 1);
+    for (const x of [-3, 3]) { b.box(x, 1.4, -4.45, 1, 2.2, 0.1, WINDOW, 1); b.box(x, 1.4, -11.55, 1, 2.2, 0.1, WINDOW, 1); glow.push([x, 2.4, -4.2, 1, 0.75, 0.4, 2.6]); }
+    for (const x of [-4.55, 4.55]) for (const z of [-9.6, -6.4]) { b.box(x, 1.4, z, 1, 2.2, 0.1, WINDOW, 1, Math.PI / 2); glow.push([x * 1.04, 2.4, z, 1, 0.75, 0.4, 2.2]); }
+    glow.push([0, 0.4, -2.4, 1, 0.7, 0.35, 5]);
     b.cyl(9, 0, 6, 1.2, 1.2, 0.8, 10, STONE).box(9, 0.8, 6, 0.15, 2, 0.15, WOOD).roof(9, 2.6, 6, 2.2, 1.6, 0.8, roof);
     return 18;
   },
@@ -53,8 +61,11 @@ const BUILDERS = {
     return 7;
   },
   arch(b) {
-    b.box(-5, -1, 0, 3.4, 13, 4, [0.55, 0.5, 0.46]).box(5, -1, 0, 3.6, 12, 4.4, [0.52, 0.48, 0.44]);
-    b.box(0, 10.5, 0, 14, 3.5, 4.6, [0.58, 0.53, 0.48]).sphere(-5.5, 12, 0.3, 2.5, [0.55, 0.5, 0.46], 6, 0.8).box(6, -1, 3, 4, 4, 3, [0.5, 0.46, 0.42], 0, 0.5);
+    // two piers and a round arch of wedge stones, one of them fallen at its foot
+    const st = [0.58, 0.53, 0.48], st2 = [0.5, 0.46, 0.42], n = 11, r0 = 4, r1 = 6.6, cy = 7.6;
+    b.box(-5.6, -1, 0, 3.2, cy + 1, 4, st).box(5.6, -1, 0, 3.2, cy + 0.6, 4.2, st2);
+    for (let i = 0; i < n; i++) if (i !== 7) b.at(0, cy, 0, Math.PI / 2, 1, -Math.PI / 2 + ((i + 0.5) / n) * Math.PI).box(0, r0, 0, 4 - (i % 2) * 0.3, r1 - r0 + (i % 3) * 0.2, ((r0 + r1) / 2) * (Math.PI / n) * 0.94, i % 2 ? st : st2).at();
+    b.box(4.2, -0.8, 3.6, 2.4, 1.5, 1.8, st2, 0, 0.7).sphere(-6.5, -0.2, 3, 1, st, 5, 0.6).sphere(7.6, -0.2, -2.6, 0.8, st2, 5, 0.6);
     return 15;
   },
   belltower(b, glow) {
@@ -155,13 +166,13 @@ export function buildCairn(n) {
   const b = new MeshBuilder();
   b.cyl(0, -0.2, 0, 1.3, 1.3, 0.25, 9, DARKSTONE);
   for (let i = 0; i < n; i++) b.sphere(Math.sin(i * 2.1) * 0.12, 0.25 + i * 0.52, Math.cos(i * 2.1) * 0.12, 0.62 - i * 0.07, i % 2 ? STONE : [0.7, 0.68, 0.62], 8, 0.62);
-  if (n >= 5) b.box(0, 2.8, 0, 0.08, 1.6, 0.08, WOOD).box(0.35, 3.8, 0, 0.7, 0.45, 0.03, [0.85, 0.3, 0.18]);
+  if (n >= 5) b.box(0, 0, 0, 0.1, 4.3, 0.1, WOOD).box(0.4, 3.7, 0, 0.8, 0.5, 0.03, [0.85, 0.3, 0.18]);
   return b.data();
 }
 
 export function buildLamp() {
   const b = new MeshBuilder(), iron = [0.2, 0.18, 0.17];
-  b.cyl(0, -0.3, 0, 0.09, 0.06, 3.3, 6, [0.36, 0.27, 0.18]).cyl(0, -0.3, 0, 0.2, 0.12, 0.5, 6, [0.5, 0.5, 0.48]);
+  b.cyl(0, -0.3, 0, 0.13, 0.09, 3.3, 6, [0.3, 0.23, 0.16]).cyl(0, -0.3, 0, 0.2, 0.12, 0.5, 6, [0.5, 0.5, 0.48]);
   b.box(0.3, 2.95, 0, 0.66, 0.05, 0.05, iron).box(0.6, 2.62, 0, 0.02, 0.33, 0.02, iron);
   b.cyl(0.6, 2.2, 0, 0.13, 0.15, 0.36, 6, [1, 0.82, 0.48], 1.7).cyl(0.6, 2.56, 0, 0.2, 0, 0.14, 6, iron).cyl(0.6, 2.14, 0, 0.11, 0.11, 0.06, 6, iron);
   return b.data();

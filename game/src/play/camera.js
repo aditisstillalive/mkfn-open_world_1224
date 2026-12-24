@@ -29,9 +29,9 @@ export function poseCamera(cam, eye, look, fov = 1.0) { cam.eye = eye; cam.look 
 
 /** The look-out after a cairn is finished: from behind and beside the builder at (x, z), out over the nearest
  *  village and the roads below, drifting slowly; t is seconds into the moment. Returns [eye, look]. */
-export function lookoutPose(T, x, z, t = 0) {
+export function lookoutPose(T, x, z, t = 0, back = 3.8, up = 3.2) {
   const d = (q) => Math.hypot(q.x - x, q.z - z), v = PLACES.filter((q) => q.kind === 'village' && d(q) > 60).sort((a, b) => d(a) - d(b))[0];
   const yaw = Math.atan2(v.x - x, v.z - z) + Math.sin(t * 0.45) * 0.35, s = Math.sin(yaw), c = Math.cos(yaw), y = T.heightAt(x, z);
-  const ex = x - s * 4.6 + c * 1.5, ez = z - c * 4.6 - s * 1.5;
-  return [[ex, Math.max(y + 3.6, T.heightAt(ex, ez) + 1.5), ez], [x + s * 260, T.heightAt(v.x, v.z), z + c * 260]];
+  const ex = x - s * back + c * 1.5, ez = z - c * back - s * 1.5;
+  return [[ex, Math.max(y + up, T.heightAt(ex, ez) + 1.5), ez], [x + s * 260, T.heightAt(v.x, v.z) - 20, z + c * 260]];
 }

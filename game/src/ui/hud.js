@@ -115,7 +115,7 @@ function compass(ctx, g, cam, task, W) {
     const x = toX(Math.atan2(pl.x - p.x, pl.z - p.z)); if (x === null) continue;
     const name = pl.name.replace(/^The /, ''), hw = ctx.measureText(name).width / 2 + 4;
     ctx.fillStyle = pl.id === tid ? RED : g.S.visited[pl.id] ? 'rgba(43,29,16,0.55)' : INK;
-    ctx.fillRect(x - 1, y - 7, 2, 5);
+    if (!used.some(([a, b, row]) => row === 0 && x > a - 2 && x < b + 2)) ctx.fillRect(x - 1, y - 9, 2, 5);
     if (used.some(([a, b, row]) => row === 1 && x - hw < b && a < x + hw) || x - hw < cx - cw / 2 || x + hw > cx + cw / 2) continue;
     used.push([x - hw, x + hw, 1]); ctx.fillText(name, x, y + 14);
   }

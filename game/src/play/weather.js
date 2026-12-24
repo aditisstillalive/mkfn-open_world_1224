@@ -39,10 +39,11 @@ export function skyLighting(sky) {
   horizon = mix3(horizon, [0.72, 0.74, 0.76], grey * day);
   let sunColor = mix3([1.0, 0.58, 0.3], [1.0, 0.95, 0.85], smooth(0.14, 0.72, elev)); sunColor = sunColor.map((c) => c * 1.15 * day * (1 - cloud * 0.55));
   const golden = smooth(0.6, 0.1, elev) * day;
-  const ambient = mix3(mix3([0.1, 0.12, 0.2], [0.45, 0.5, 0.55], day), [0.5, 0.42, 0.4], golden * 0.5).map((c) => c * (1 + cloud * 0.25));
+  // the sky still fills shadows for a while after the sun drops low
+  const ambient = mix3(mix3([0.1, 0.12, 0.2], [0.45, 0.5, 0.55], smooth(-0.16, 0.16, elev)), [0.56, 0.47, 0.44], golden * 0.55).map((c) => c * (1 + cloud * 0.25));
   const fogColor = mix3(horizon, [0.6, 0.63, 0.66], clamp(rain * 0.6 + (haze - 1) * 0.3, 0, 1) * day);
-  // after dusk the light turns to a cool moon opposite the sun
-  if (elev < 0.02) { const m = smooth(0.02, -0.25, elev); const moon = [-sun[0] * 0.7, 0.55, 0.45], ml = Math.hypot(...moon);
+  // after dusk the light turns to a cool evening moon, low in the west after the sun
+  if (elev < 0.02) { const m = smooth(0.02, -0.25, elev); const moon = [sun[0] * 0.9, 0.24, 0.12], ml = Math.hypot(...moon);
     for (let k = 0; k < 3; k++) { sun[k] = moon[k] / ml; sunColor[k] = Math.max(sunColor[k], [0.27, 0.36, 0.6][k] * m); ambient[k] += [0.04, 0.08, 0.15][k] * m; } }
   return { sun, sunColor, ambient, zenith, horizon, fogColor, fogDensity: 0.00042 * haze + rain * 0.0004, rain, cloud, night: 1 - day, dusk, elev };
 }

@@ -1,8 +1,9 @@
 // Woods, boulders, gorse, reeds and near-field grass, drawn instanced and placed by each region's data.
 import { MeshBuilder } from './meshBuilder.js';
 import { makeRng, fbm } from '../core/noise.js';
-import { REGIONS, PLACES } from '../data/places.js';
+import { REGIONS, PLACES, FORDS } from '../data/places.js';
 import { groundColor } from './terrainMesh.js';
+import { fieldAt } from '../world/fields.js';
 
 export function scatterMeshes() {
   const pine = new MeshBuilder().cyl(0, -0.5, 0, 0.35, 0.25, 3, 6, [0.35, 0.25, 0.17]);
@@ -22,7 +23,7 @@ export function scatterMeshes() {
 /** Instance lists (x,y,z,yaw, scale,r,g,b, sway,0,0,0) for each scatter kind across the whole upland. */
 export function scatterInstances(T, seed = 5) {
   const rng = makeRng(seed), out = { pine: [], oak: [], birch: [], rock: [], gorse: [], reeds: [] };
-  const clear = (x, z) => PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > (p.kind === 'village' ? 85 : 26));
+  const clear = (x, z) => PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > (p.kind === 'village' ? 85 : 26)) && FORDS.every((f) => Math.hypot(f.x - x, f.z - z) > 30);
   // each region's woods have their own cast: green oaks on the commons, rusting birch on the moor, blue pines by the tarns
   const TINT = { commons: [1, 1, 0.95], fen: [1.05, 1.02, 0.75], downs: [1.08, 1.05, 0.85], bracken: [1.35, 0.92, 0.55], tarns: [0.78, 0.95, 1.05], fells: [0.9, 0.94, 0.9] };
   const add = (kind, x, z, s, sway, sink = 0.2) => {
@@ -32,7 +33,7 @@ export function scatterInstances(T, seed = 5) {
   for (let n = 0; n < 60000; n++) {
     const x = 40 + rng() * 1968, z = 40 + rng() * 1968;
     const reg = REGIONS[T.regionAt(x, z)], slope = T.slopeAt(x, z), h = T.heightAt(x, z);
-    if (T.waterDepthAt(x, z) > 0 || !clear(x, z)) continue;
+    if (T.waterDepthAt(x, z) > 0 || !clear(x, z) || fieldAt(x, z)?.crop) continue;
     const wood = fbm(x / 220, z / 220, 3, 61), roll = rng();
     if (T.bogAt(x, z) > 0.35) { if (roll < 0.09) add('reeds', x, z, 1 + rng() * 0.5, 1, 0); continue; }
     if (slope < 0.75 && h < 330 && wood > 0.7 - reg.trees * 0.25 && roll < 0.42) {

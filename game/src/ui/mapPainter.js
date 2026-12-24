@@ -24,13 +24,19 @@ export function paintBase(T) {
 
 /** Base relief + mist + worn ground, composited into `out` (RGBA bytes) each time the map refreshes. */
 export function compositeMap(base, wear, fog, out) {
-  const wr = wear.res / MAP_RES, fr = fog.res / MAP_RES;
+  const wr = wear.res / MAP_RES, fr = fog.res / MAP_RES, top = new Uint8Array(MAP_RES * MAP_RES);
   for (let j = 0; j < MAP_RES; j++) for (let i = 0; i < MAP_RES; i++) {
-    const k = (j * MAP_RES + i) * 4;
     let w = 0;
     for (let b = 0; b < wr; b++) for (let a = 0; a < wr; a++) w = Math.max(w, wear.grid[(j * wr + b) * wear.res + i * wr + a]);
+    top[j * MAP_RES + i] = w;
+  }
+  // paths and roads are inked a pixel wider each side so the network reads at a glance
+  for (let j = 0; j < MAP_RES; j++) for (let i = 0; i < MAP_RES; i++) {
+    const k = (j * MAP_RES + i) * 4;
+    let w = top[j * MAP_RES + i];
+    for (let b = Math.max(0, j - 1); b <= Math.min(MAP_RES - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(MAP_RES - 1, i + 1); a++) { const v = top[b * MAP_RES + a]; if (v >= PATH && v > w) w = v; }
     const seen = fog.grid[Math.floor(j * fr) * fog.res + Math.floor(i * fr)] / 255;
-    const ink = w < BENT ? null : w >= ROAD ? [96, 58, 30] : w >= PATH ? [128, 82, 44] : [150, 112, 70], t = w >= PATH ? 0.95 : 0.6;
+    const ink = w < BENT ? null : w >= ROAD ? [150, 60, 26] : w >= PATH ? [170, 96, 46] : [160, 122, 78], t = w >= PATH ? 1 : 0.6;
     const m = Math.min(1, Math.max(0, (seen - 0.15) / 0.6)), hatch = (i + j) % 6 === 0 ? 0.95 : 1;
     for (let n = 0; n < 3; n++) { let v = base[k + n]; if (ink) v += (ink[n] - v) * t; out[k + n] = v * m + PAPER[n] * hatch * (1 - m); }
     out[k + 3] = 255;
@@ -75,13 +81,15 @@ export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
   }
   if (opts.labels) for (const big of [true, false]) for (const p of PLACES) {
     if ((p.kind === 'village') !== big || !(opts.all || g.S.visited[p.id] || g.fog.at(p.x, p.z) > 0.4)) continue;
-    const d = Math.max(11, S(40));
-    ctx.font = `${big ? 'bold ' : 'italic '}${Math.max(11, S(big ? 32 : 25))}px Georgia, serif`;
+    // the ending map names only the villages and the cairns you raised, larger
+    if (opts.all && !big && (g.S.cairns[p.id] || 0) < 5) continue;
+    const d = Math.max(11, S(40)), k = opts.all ? 1.25 : 1;
+    ctx.font = `${big ? 'bold ' : 'italic '}${Math.max(11, S((big ? 32 : 25) * k))}px Georgia, serif`;
     ctx.fillStyle = g.S.visited[p.id] ? '#3a2412' : 'rgba(58,36,18,0.7)';
     const side = ctx.measureText(p.name).width / 2 + d * 0.7;
     place(p.name, ox + S(p.x), oy + S(p.z), [[0, d], [0, -d], [side, 0], [-side, 0]], big);
   }
-  if (opts.labels) {
+  if (opts.labels && !opts.all) {
     ctx.font = `${Math.max(8, S(20))}px Georgia, serif`; ctx.fillStyle = 'rgba(40,70,90,0.8)';
     for (const f of FORDS) place(`≈ ${f.name}`, ox + S(f.x), oy + S(f.z + 34), [[0, 0], [0, -S(68)]]);
   }

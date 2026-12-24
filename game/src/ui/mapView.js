@@ -33,7 +33,7 @@ export function drawMapView(H, g, w, h, ending = false) {
     ctx.fillStyle = 'rgba(240,228,196,0.15)'; ctx.fillRect(px, y + 8, pw, 1);
   });
   const ly = oy + size * 0.83;
-  [['#967046', 'trodden grass (one walk)'], ['#80522c', 'path (travellers use it)'], ['#603a1e', 'road (well worn)']].forEach(([c, t], i) => {
+  [['#a07a4e', 'trodden grass (one walk)'], ['#aa602e', 'path (travellers use it)'], ['#963c1a', 'road (well worn)']].forEach(([c, t], i) => {
     ctx.fillStyle = c; ctx.fillRect(px, ly + i * size * 0.04 - 6, 26, 6); text(ctx, t, px + 36, ly + i * size * 0.04, f(0.024), DIM);
   });
   text(ctx, `${REGIONS.length} regions · ${PLACES.length} places · ${g.tasks.length} tasks · M or Esc to close`, px, oy + size * 0.99, `italic ${f(0.022)}`, 'rgba(240,228,196,0.55)');

@@ -87,7 +87,7 @@ export function buildPerson(spec) {
 function quadruped({ len, high, girth: g, col, mane, headCol, horns, saddle, headLen: hl = 0.5, neck = 0.6 }) {
   const body = new MeshBuilder(), hz = len / 2;
   body.at(0, high + 0.05, -hz - g * 0.35, 0, 1, Math.PI / 2)
-    .lathe(0, 0, 0, [[0.35 * g, 0], [0.82 * g, 0.12 * len], [0.98 * g, 0.36 * len], [g, 0.62 * len], [0.95 * g, 0.85 * len], [0.7 * g, len + 0.5 * g], [0.2 * g, len + 0.7 * g]], 12, col, { sz: 1.08 }).at();
+    .lathe(0, 0, 0, [[0, -0.04 * g], [0.35 * g, 0], [0.82 * g, 0.12 * len], [0.98 * g, 0.36 * len], [g, 0.62 * len], [0.95 * g, 0.85 * len], [0.7 * g, len + 0.5 * g], [0.2 * g, len + 0.7 * g]], 12, col, { sz: 1.08 }).at();
   const chest = [0, high + 0.3 * g, hz + 0.1 * g], poll = [0, high + g + neck * 0.75, hz + g * 0.4 + neck * 0.5];
   body.limb(chest, poll, 0.62 * g, 0.34 * g, col, 9);
   if (!horns) body.limb([0, chest[1] + 0.5 * g, chest[2] - 0.42 * g], [0, poll[1] + 0.08, poll[2] - 0.12], 0.07, 0.06, mane, 5);

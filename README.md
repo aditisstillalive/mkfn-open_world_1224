@@ -26,12 +26,13 @@ F ride Burr the pony (or whistle for him) · hold E beside a place to stack its 
 - Paths that join two places become links: 10 traveller types walk them, busy village roads get lamps, a
   village with two roads raises a market, a road that meets the water gets a bridge that opens the fells.
 - Route choice: slope, bog, fords, rain (fords run deep, bog softens) and worn road all change your pace.
+- Each village has strip fields (wheat, plough, green crop) with hedges that break where a road wears through.
 - 80 tasks generated from the place data, 48 curios off the obvious lines, weather and a day cycle,
   a save in localStorage, and a map drawn from the same grids as the world (the ending shows your roads).
 
 ## Layout
 `game/src/core` maths and noise · `data` places, folk · `world` terrain, wear, mist, road network,
-settlements, travellers, curios · `play` rules, player, camera, input, tasks, weather, save · `gfx` WebGL2
+settlements, travellers, curios, fields · `play` rules, player, camera, input, tasks, weather, save · `gfx` WebGL2
 renderer, shaders, meshes · `ui` HUD, map · `shots.js` screenshot scenes (loaded only with `?shot=`).
 `node --test test/*.test.mjs` runs the rule tests (every link, market, bridge and carry task completable,
 network rebuild under 4 ms, damaged saves refused); `tools/shots.sh` renders the screenshots;
