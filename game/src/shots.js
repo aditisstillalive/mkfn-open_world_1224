@@ -64,9 +64,9 @@ function replayJourney(g, legs, opts = {}) {
 // Each shot: sky, where the walker stands and faces, and the camera.
 const SHOTS = {
   // the look-out a finished cairn earns: the roads you made, threading the valley below
-  cover: { hour: 17.5, weather: 'fair', frontier: { route: [[1110, 1632], [1150, 1596], [1195, 1568], [1233.6, 1552.3]], passes: 1.6 },
-    at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.6, 0.6], cam: { lookout: -3.5 },
-    walkOn: [0, 0.6], walkers: [['carter', 2, 1, 1.4], ['pilgrim', 12, -1, -1], ['lamplighter', 20, 1, 0.8], ['minstrel', 27, -1, -0.6]],
+  cover: { hour: 17.85, weather: 'fair', frontier: [{ route: [[1110, 1632], [1150, 1596], [1195, 1568], [1233.6, 1552.3]], passes: 1.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 }],
+    at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.8, 1.4], ponyTurn: 4.3, pose: { armL: -1.3, look: 0.6 }, cam: { lookout: -3.5 }, turn: 1.6,
+    walkOn: [0, 0.52], walkers: [['pilgrim', 0, -1, 0.5], ['carter', 6, 1, -0.6], ['pedlar', 12, -1, 0.7], ['minstrel', 18, 1, -0.4]],
     cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe', 'oldthorn'], track: 'reach:lookout', msg: 'You walked these roads into being. Now they carry others.' },
   // the road you made into lit Wendlow and on to the arch, with a fresh trail of your own leaving it for the grass
   road: { hour: 17.6, weather: 'fair', onLeg: [0, 0.6, true], face: 'hollowarch', pony: [2.6, 2.2], cam: { back: 6.2, up: 2.9, side: -1.3, lookUp: 0.6, fov: 1.0 },
@@ -74,13 +74,14 @@ const SHOTS = {
     walkers: [['carter', 16, 1, -1.8], ['pedlar', 30, 1, 1.3], ['pilgrim', 50, -1, 0.6]],
     cairns: ['kettle', 'wendlow', 'millrise', 'oldthorn', 'heronpost', 'reedmere', 'chalkcombe'], track: 'reach:hollowarch', msg: 'Wendlow lights its lamps. Beyond it, Hollow Way Arch stands in the mist.' },
   ford: { hour: 16.4, weather: 'fair', frontier: { route: [[1000, 1112], [1060, 1098], [1120, 1074], [1162, 1056], [1166, 1000], [1210, 940], [1330, 822]], passes: 3 },
-    at: [1163.5, 1044], face: [1166, 1000], mounted: true, cam: { back: 5, up: 2.4, side: -0.6, lookUp: 1.9, fov: 1.05, roll: -0.08 },
+    at: [1163.5, 1044], face: [1166, 1000], mounted: true, cam: { back: -5, up: 1.8, side: -3.5, ahead: -1, lookUp: 1.4, fov: 1.05 },
     cairns: ['kettle', 'wendlow', 'twinfirs', 'millrise'], track: 'cairn:tarnby', msg: 'Cress Ford runs shallow today: the short way north to Tarnby.' },
   night: { hour: 21.6, weather: 'clear', onLeg: [0, 0.075, true], pony: [2.5, 2.5], cam: { back: 6, up: 2.2, side: 0.6, lookUp: 3.4, fov: 1.0 },
-    walkers: [['pilgrim', 10, 1, -1.4], ['lamplighter', 18, -1, 1.6], ['minstrel', 26, 1, 0.4], ['pilgrim', 34, -1, -1]],
+    walkers: [['pilgrim', 10, 1, -1.4], ['lamplighter', 18, -1, 1.6], ['minstrel', 26, 1, 0.4], ['pilgrim', 34, -1, -1], ['pedlar', 22, 1, 3.2], ['herbwife', 30, -1, -3], ['messenger', 14, 1, 2.6], ['shepherd', 38, 1, 2.4]],
     cairns: ['wendlow', 'millrise', 'oldthorn', 'reedmere', 'kettle'], track: 'cairn:heronpost', msg: "Wendlow trades by lamplight. Heron Post's cairn still waits to the east." },
   map: { hour: 15, weather: 'fair', at: [1010, 128], face: 'scarhold', map: true, ending: true, cam: { back: 9, up: 3, side: 0, lookUp: 2, fov: 1 },
     frontier: [
+      { route: ['reedmere', [1690, 1200], [1640, 1012], [1600, 880], 'tarnby'], passes: 3 },
       { route: ['tarnby', [1400, 650], 'fishershrine', [1200, 545], [1050, 528], [1000, 470], [995, 380], 'scarhold', [1000, 200], 'highcairn'], passes: 3 },
       { route: ['greywether', [520, 1070], [500, 930], 'heatherbield', [580, 860], 'peatmill', [820, 960], [930, 1000]], passes: 3 },
       { route: ['heatherbield', [360, 880], 'moortower', [240, 770], 'cragarch'], passes: 2 },
@@ -141,10 +142,11 @@ export function setupShot(g, name, over = {}) {
   } else [p.x, p.z] = s.at;
   if (s.face) { const [fx, fz] = pt(s.face); p.heading = Math.atan2(fx - p.x, fz - p.z); }
   p.y = g.bridgeAt(p.x, p.z)?.deck ?? g.terrain.heightAt(p.x, p.z);
-  p.mounted = !!s.mounted; p.speed = s.mounted ? 7 : 2.2; p.stride = 1.3; p.ground = 'road';
-  const c = Math.cos(p.heading), sn = Math.sin(p.heading), q = p.pony, [ox, oz] = s.pony || [0, 0];
+  const ph = p.heading; p.heading += s.turn || 0;
+  p.mounted = !!s.mounted; p.speed = s.pose ? 0 : s.mounted ? 7 : 2.2; p.stride = 1.3; p.ground = 'road'; p.pose = s.pose;
+  const c = Math.cos(ph), sn = Math.sin(ph), q = p.pony, [ox, oz] = s.pony || [0, 0];
   q.x = p.x + ox * c + oz * sn; q.z = p.z - ox * sn + oz * c;
-  Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: p.heading, speed: s.mounted ? 7 : 0, stride: 1.3 });
+  Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: ph + (s.ponyTurn || 0), speed: s.mounted ? 7 : 0, stride: 1.3 });
   if (s.walkers) poseWalkers(g, s, i0);
   if (s.ending) g.ended = true;
   g.tracked = s.track || null;
@@ -153,6 +155,7 @@ export function setupShot(g, name, over = {}) {
   if (k.lookout) { const [eye, look] = lookoutPose(g.terrain, p.x, p.z, k.lookout, k.back, k.up); return { eye, look, fov: 1.05, map: false }; }
   const eye = [p.x - sn * k.back + c * k.side, p.y + k.up, p.z - c * k.back - sn * k.side];
   eye[1] = Math.max(eye[1], g.terrain.heightAt(eye[0], eye[2]) + 1.5);
-  const look = [p.x + sn * 30, p.y + k.lookUp, p.z + c * 30];
+  // the eye looks `ahead` metres past the walker (30 by default; nearer swings a side view round onto them)
+  const a = k.ahead ?? 30, look = [p.x + sn * a, p.y + k.lookUp, p.z + c * a];
   return { eye, look, fov: k.fov, roll: k.roll || 0, map: !!s.map };
 }

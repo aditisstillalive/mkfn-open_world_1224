@@ -1,13 +1,13 @@
 // Draws a frame: sky, LOD terrain, woods, near grass, places and what villagers built, travellers, water, glows.
+import { buildPerson, buildPony, buildOxCart, buildSheep, jointAngle } from './figures.js';
 import { createGL, makeProgram, setUniforms, makeMesh, dropMesh, setInstances, drawMesh, makeByteTexture, updateByteTexture } from './glContext.js';
 import { PROGRAMS } from './shaders.js';
 import { mat4 } from '../core/mat4.js';
 import { buildTerrainMesh, drawTerrain, buildWaterData } from './terrainMesh.js';
 import { scatterMeshes, scatterInstances, grassAround } from './scatter.js';
-import { buildPerson, buildPony, buildOxCart, buildSheep, jointAngle } from './figures.js';
 import { buildPlace, LANDMARK_SCALE, buildFords, buildCairn, buildLamp, buildBridge, buildMarket, buildCurio } from './landmarkModels.js';
 import { MeshBuilder } from './meshBuilder.js';
-import { hedgeRuns } from '../world/fields.js';
+import { fieldFurniture, cropGrid, FIELD_GRID, FIELD_VILLAGES } from '../world/fields.js';
 import { HERO, FOLK } from '../data/folk.js';
 import { PLACES, TARNS, FORDS } from '../data/places.js';
 import { WEAR_RES } from '../world/wear.js';
@@ -32,6 +32,12 @@ export function createRenderer(canvas, g) {
   const hts = new Float32Array(256 * 256);
   for (let k = 0; k < hts.length; k++) hts[k] = T.heightAt((k % 256 + 0.5) * 8, (Math.floor(k / 256) + 0.5) * 8);
   R.heightTex = makeByteTexture(gl, 256, hts, true);
+  // the fields' crop grid stays bound on unit 3 for the terrain
+  gl.activeTexture(gl.TEXTURE3); makeByteTexture(gl, FIELD_GRID[0] * FIELD_VILLAGES.length, cropGrid(), false, FIELD_GRID[1]);
+  gl.useProgram(P.terrain.p); gl.uniform1i(P.terrain.u.uField, 3);
+  gl.uniform4fv(P.terrain.u.uVil, FIELD_VILLAGES.flatMap(({ p, a }) => [p.x, p.z, Math.cos(a), Math.sin(a)]));
+  gl.activeTexture(gl.TEXTURE0);
+  R.fields = fieldFurniture();
   R.sky = makeMesh(gl, new Float32Array([-1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0, 0, 0, 0]));
   R.scatter = Object.keys(si).map((k) => { const m = makeMesh(gl, sm[k]); setInstances(gl, m, si[k]); return m; });
   R.scatterCount = Object.values(si).reduce((n, a) => n + a.length / 12, 0);
@@ -70,25 +76,41 @@ function frustumPlanes(m) {
 }
 
 /** Render one frame of game state `g` from camera `cam`; returns the viewProj for HUD projection. */
-/** Hedges on the field edges, broken wherever the ground is worn; one mesh per village, culled by its centre.
- *  Rebuilt when the road network changes. */
-function buildHedges(R, g) {
-  const T = g.terrain, runs = hedgeRuns();
-  for (const h of R.hedges) dropMesh(R.gl, h.m);
-  R.hedges = PLACES.filter((p) => p.kind === 'village').map((v) => {
-    const b = new MeshBuilder();
-    for (const [x0, z0, x1, z1] of runs) {
-      if (Math.hypot((x0 + x1) / 2 - v.x, (z0 + z1) / 2 - v.z) > 200) continue;
+/** Hedges closing the fields, haystacks and the odd oak, left out wherever the ground is worn: one mesh per
+ *  village (or just village `only`), culled by its centre. Each keeps its hedge pieces so a walk through can open it. */
+function buildHedges(R, g, only = -1) {
+  const T = g.terrain, { runs, stacks } = R.fields, worn = (x, z) => g.wear.at(x, z) > 30;
+  PLACES.filter((p) => p.kind === 'village').forEach((v, vi) => {
+    if (only >= 0 && vi !== only) return;
+    const b = new MeshBuilder(), kept = [];
+    runs.forEach(([x0, z0, x1, z1], i) => {
+      const ox = (x0 + x1) / 2, oz = (z0 + z1) / 2, oy = T.heightAt(ox, oz);
+      if (Math.hypot(ox - v.x, oz - v.z) > 200) return;
+      if (i % 17 === 3 && !worn(ox, oz)) b.cyl(ox, oy - 0.5, oz, 0.45, 0.32, 4.5, 5, [0.38, 0.28, 0.19], 0, false).sphere(ox, oy + 5.6, oz, 3.6, [0.3, 0.44, 0.2], 6, 0.85);
       const l = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(l / 8), ry = Math.atan2(x1 - x0, z1 - z0);
       for (let k = 0; k < n; k++) {
         const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, h = 0.6 + Math.abs(Math.sin(x * 0.7 + z)) * 0.4;
-        if (T.waterDepthAt(x, z) > 0 || T.slopeAt(x, z) > 0.3 || g.wear.at(x, z) > 30) continue;
-        b.box(x, T.heightAt(x, z) - 0.3, z, 0.9 + (k % 2) * 0.3, h + 0.3, l / n + 0.2, [0.27, 0.38 + (k % 3) * 0.03, 0.17], 0, ry);
+        if (T.waterDepthAt(x, z) > 0 || T.slopeAt(x, z) > 0.3 || worn(x, z)) continue;
+        b.box(x, T.heightAt(x, z) - 0.3, z, 0.9 + (k % 2) * 0.3, h + 0.3, l / n + 0.2, [0.27, 0.38 + (k % 3) * 0.03, 0.17], 0, ry); kept.push(x, z);
       }
-    }
-    return { m: makeMesh(R.gl, b.data()), x: v.x, y: T.heightAt(v.x, v.z), z: v.z };
+    });
+    for (const [x, z] of stacks) if (Math.hypot(x - v.x, z - v.z) < 200 && !worn(x, z)) b.cyl(x, T.heightAt(x, z) - 0.2, z, 1.1, 1, 1.4, 6, [0.78, 0.66, 0.34], 0, false).cyl(x, T.heightAt(x, z) + 1.2, z, 1, 0, 1, 6, [0.72, 0.6, 0.3], 0, false);
+    if (R.hedges[vi]) dropMesh(R.gl, R.hedges[vi].m);
+    R.hedges[vi] = { m: makeMesh(R.gl, b.data()), x: v.x, y: T.heightAt(v.x, v.z), z: v.z, kept };
   });
 }
+
+/** Once a second: if the walker has worn through a hedge piece near them, rebuild that village's hedges. */
+function hedgesFollowWear(R, g) {
+  if ((R.hedgeClock = (R.hedgeClock || 0) + 1) % 60) return;
+  const p = g.player;
+  R.hedges.forEach((h, vi) => {
+    if (Math.hypot(h.x - p.x, h.z - p.z) > 210) return;
+    for (let k = 0; k < h.kept.length; k += 2) if (Math.hypot(h.kept[k] - p.x, h.kept[k + 1] - p.z) < 5 && g.wear.at(h.kept[k], h.kept[k + 1]) > 30) return buildHedges(R, g, vi);
+  });
+}
+
+const CAIRN_TURN = 0.05;
 
 export function drawFrame(R, g, cam, w, h) {
   const { gl, P } = R, L = g.light, T = g.terrain, links = Object.values(g.S.links);
@@ -117,7 +139,7 @@ export function drawFrame(R, g, cam, w, h) {
   gl.depthMask(false);
   common(P.sky, { uFwd: fw, uRight: rt.map((v) => v * ty * w / h), uUp: up.map((v) => v * ty), uZenith: L.zenith, uHorizon: L.horizon, uCloud: L.cloud, uDusk: L.dusk });
   drawMesh(gl, R.sky); gl.depthMask(true);
-  common(P.terrain);
+  common(P.terrain, { uPool: R.pools || new Float32Array(48) });
   R.stats.tris = drawTerrain(gl, R.terrain, cam.eye, inFrustum);
   common(P.scatter);
   for (const m of R.scatter) drawMesh(gl, m);
@@ -128,6 +150,7 @@ export function drawFrame(R, g, cam, w, h) {
     for (const Lk of links) for (const [x, z] of Lk.lamps) inst.push(x, T.heightAt(x, z), z, 0, 1, 1, 1, 1, 0, 0, 0, 0);
     setInstances(gl, R.lamp, new Float32Array(inst));
   }
+  hedgesFollowWear(R, g);
   if (R.lamp.instances) drawMesh(gl, R.lamp);
   const p = g.player;
   if (Math.hypot(p.x - R.grassAt[0], p.z - R.grassAt[1]) > 8) {
@@ -149,8 +172,9 @@ export function drawFrame(R, g, cam, w, h) {
     const root = mat4.trs(x, y, z, heading), bob = Math.abs(Math.sin(phase)) * 0.05 * amt, near = Math.hypot(x - cam.eye[0], z - cam.eye[2]) < 90;
     const flat = near && new Float32Array([1, 0, 0, 0, -sx, 0, -sz, 0, 0, 0, 1, 0, sx * y, y + 0.04, sz * y, 1]);
     for (const part of fig.parts) {
-      const ang = over?.[part.joint] ?? jointAngle(part.joint, phase, amt);
-      const M = mat4.mul(root, mat4.trs(part.px, part.py + (part.joint === 'cart' ? 0 : bob), part.pz, 0, ang));
+      const ang = over?.[part.joint] ?? jointAngle(part.joint, phase, amt, g.time + x), y0 = part.py + (part.joint === 'cart' ? 0 : bob);
+      // a head turns about its neck; every other part swings about its joint
+      const M = mat4.mul(root, part.joint === 'look' ? mat4.trs(part.px, y0, part.pz, ang) : mat4.trs(part.px, y0, part.pz, 0, ang));
       draw(part.m, M, y);
       if (near) shadows.push(part.m, mat4.mul(flat, M), y);
     }
@@ -164,8 +188,9 @@ export function drawFrame(R, g, cam, w, h) {
     // a landmark's cairn stands on its side toward the nearest village, where the look-out faces
     const [cx, cz] = R.cairnAt[pl.id] ||= village ? [pl.x, pl.z + 12] : (() => {
       const v = PLACES.filter((q) => q.kind === 'village').sort((a, b) => Math.hypot(a.x - pl.x, a.z - pl.z) - Math.hypot(b.x - pl.x, b.z - pl.z))[0], l = Math.hypot(v.x - pl.x, v.z - pl.z);
-      const r = (pl.kind === 'stones' ? 19.5 : 9) * sc;
-      return [pl.x + (v.x - pl.x) / l * r, pl.z + (v.z - pl.z) / l * r];
+      // a ring's cairn stands at its brow, a little aside from the way down to the village
+      const r = (pl.kind === 'stones' ? 19.5 : 9) * sc, a = Math.atan2(v.x - pl.x, v.z - pl.z) + (pl.kind === 'stones' ? CAIRN_TURN : 0);
+      return [pl.x + Math.sin(a) * r, pl.z + Math.cos(a) * r];
     })();
     if (g.S.visited[pl.id]) draw(R.cairns[Math.min(CAIRN_STONES, g.S.cairns[pl.id] || 0)], mat4.trs(cx, T.heightAt(cx, cz), cz, 0.4), ground);
     if (g.S.markets[pl.id]) {
@@ -198,9 +223,12 @@ export function drawFrame(R, g, cam, w, h) {
       figure(R.oxcart, tr.x, y, tr.z, tr.heading, tr.stride * 1.6, amt);
       figure(R.folk.carter, tr.x + Math.cos(tr.heading) * 1.7, y, tr.z - Math.sin(tr.heading) * 1.7, tr.heading, tr.stride * 2.3, amt);
     } else figure(R.folk[tr.type.id], tr.x, y, tr.z, tr.heading, tr.stride * 2.3, amt);
-    if (tr.flock) for (const s of tr.flock) figure(R.sheep, s.x, T.heightAt(s.x, s.z), s.z, s.h, 0, 0);
+    if (tr.flock) for (const s of tr.flock) figure(R.sheep, s.x, g.bridgeAt(s.x, s.z)?.deck ?? T.heightAt(s.x, s.z), s.z, s.h, 0, 0);
     if (tr.type.prop === 'lantern') addGlow(tr.x + Math.cos(tr.heading) * 0.3, y + 1.0, tr.z - Math.sin(tr.heading) * 0.3, 1, 0.8, 0.45, 2);
   }
+  // sheep graze the meadows between the fields, up to ten in sight
+  let flock = 0;
+  for (const [x, z, h] of R.fields.sheep) if (flock < 10 && Math.hypot(x - cam.eye[0], z - cam.eye[2]) < 120 && inFrustum(x, T.heightAt(x, z), z, 2) && g.wear.at(x, z) < 30 && ++flock) figure(R.sheep, x, T.heightAt(x, z), z, h + Math.sin(g.time * 0.2 + x) * 0.4, 0, 0);
   for (const v of g.villagers) figure(R.folk[v.type.id], v.x, T.heightAt(v.x, v.z), v.z, v.heading + Math.sin(g.time * 0.3 + v.x) * 0.6, g.time * 1.5, 0.15);
   const q = p.pony;
   figure(R.pony, q.x, q.y, q.z, q.heading, q.stride * 1.15, Math.min(1, q.speed / 4));
@@ -215,7 +243,8 @@ export function drawFrame(R, g, cam, w, h) {
     }
   }
   if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, armL: -0.5, armR: -0.5 });
-  else figure(R.hero, p.x, p.y, p.z, p.heading, p.stride * 2.3, Math.min(1, p.speed / 3.5) * (p.gait === 'run' ? 1.3 : 1));
+  // at a look-out the walker points over the land (a shot may pose them otherwise)
+  else figure(R.hero, p.x, p.y, p.z, p.heading, p.stride * 2.3, Math.min(1, p.speed / 3.5) * (p.gait === 'run' ? 1.3 : 1), p.pose || (g.lookout && { armR: -1.25 }));
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   // shadows: the stencil keeps overlapping parts from darkening twice
   const shade = 0.42 * Math.min(1, Math.max(...L.sunColor)) * (1 - L.night);
@@ -232,6 +261,12 @@ export function drawFrame(R, g, cam, w, h) {
   common(P.water, { uZenith: L.zenith, uHorizon: L.horizon, uSplash: [q.x, q.z, q.heading, wade ? Math.min(1, (q.speed - 4) / 3) : 0] });
   drawMesh(gl, R.water);
   for (const Lk of links) for (const [x, z] of Lk.lamps) addGlow(x + 0.6, T.heightAt(x, z) + 2.38, z, 1, 0.78, 0.42, 3.2);
+  // the twelve lights nearest the eye, warm lit ground under them next frame
+  const near = [];
+  for (let k = 0; k < glow.length; k += 10) if (glow[k + 9] > 1.8) near.push([Math.hypot(glow[k] - cam.eye[0], glow[k + 2] - cam.eye[2]), k]);
+  near.sort((a, b) => a[0] - b[0]);
+  R.pools = new Float32Array(48).fill(-1e5);
+  near.slice(0, 12).forEach(([, k], i) => R.pools.set([glow[k], glow[k + 1] - 1.5, glow[k + 2], Math.min(7, glow[k + 9] * 1.6)], i * 4));
   if (glow.length) {
     gl.bindBuffer(gl.ARRAY_BUFFER, R.glowBuf.vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(glow), gl.DYNAMIC_DRAW);
     common(P.glow, { uScreenH: h });

@@ -56,10 +56,10 @@ export function makeTerrain() {
   });
   const T = { N, H, W, bog, region, rivers: [] };
   const sample = (x, z) => H[nearest(x, z)];
-  // Rivers: a valley eased toward the surface (falling, unless rapids), a channel cut below it.
+  // Rivers: a valley eased toward a surface that only ever falls downstream, a channel cut below it.
   for (const r of RIVERS) {
     const surf = []; let prev = 1e9;
-    for (const [x, z] of r.pts) { const s = r.rapids ? sample(x, z) - 4 : Math.min(prev - 0.6, sample(x, z) - 3); surf.push(s); prev = s; }
+    for (const [x, z] of r.pts) { const s = Math.min(prev - (r.rapids ? 0.15 : 0.6), sample(x, z) - (r.rapids ? 4 : 3)); surf.push(s); prev = s; }
     T.rivers.push({ ...r, surf });
     each((x, z, k) => {
       const n = nearestOnRiver(r, x, z), valley = r.width * 0.5 + r.valley;

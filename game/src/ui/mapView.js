@@ -20,18 +20,15 @@ export function drawMapView(H, g, w, h, ending = false) {
   const st = journeyStats(g), px = ox + size + 34, pw = w - px - 24;
   text(ctx, ending ? 'THE ROADS YOU MADE' : 'THE TRODDEN MAP', px, oy + size * 0.06, `bold ${f(0.05)}`, '#f0e4c4');
   text(ctx, ending ? 'Every inked line is a way you chose.' : 'The upland had no roads until you walked them.', px, oy + size * 0.105, `italic ${f(0.026)}`, DIM);
-  const rows = [
-    ['Roads worn', `${st.roadKm.toFixed(1)} km`], ['Walked and ridden', `${st.walkedKm.toFixed(1)} km`], ['Places reached', `${st.reached} / ${st.places}`],
-    ['Cairns raised', `${st.cairns} / ${st.places}`], ['Places joined by paths', `${st.links} links`], ['Bridges built', `${st.bridges} / 3`],
-    ['Markets raised', `${st.markets} / 6`], ['Road lamps lit', st.lamps], ['Travellers on your roads', st.travellers], ['Curios found', `${st.found} / ${st.curios}`],
-    ['Tasks done', `${st.tasksDone} / ${st.tasks}`], ['Mist still unwalked', `${Math.round(st.mist * 100)}%`],
-  ];
-  rows.forEach(([k, v], i) => {
-    const y = oy + size * (0.18 + i * 0.052);
-    text(ctx, k, px, y, f(0.028), 'rgba(240,228,196,0.75)');
-    text(ctx, String(v), px + pw, y, f(0.028), '#ffe9b8', 'right');
-    ctx.fillStyle = 'rgba(240,228,196,0.15)'; ctx.fillRect(px, y + 8, pw, 1);
+  // six figures large, two to a row; the rest in one quiet line
+  const big = [[`${st.roadKm.toFixed(1)} km`, 'of road worn'], [`${st.reached}/${st.places}`, 'places reached'], [`${st.cairns}`, 'cairns raised'],
+    [`${st.bridges}/3`, 'bridges built'], [`${st.travellers}`, 'travellers on them'], [`${Math.round(st.mist * 100)}%`, 'mist unwalked']];
+  big.forEach(([v, k], i) => {
+    const x = px + (i % 2) * pw / 2, y = oy + size * (0.25 + Math.floor(i / 2) * 0.16);
+    text(ctx, v, x, y, `bold ${f(0.064)}`, '#ffe9b8');
+    text(ctx, k, x, y + size * 0.045, f(0.026), 'rgba(240,228,196,0.75)');
   });
+  text(ctx, `${st.walkedKm.toFixed(1)} km walked · ${st.markets} markets · ${st.lamps} lamps · ${st.tasksDone} tasks`, px, oy + size * 0.74, f(0.024), DIM);
   const ly = oy + size * 0.83;
   [['#a07a4e', 'trodden grass (one walk)'], ['#aa602e', 'path (travellers use it)'], ['#963c1a', 'road (well worn)']].forEach(([c, t], i) => {
     ctx.fillStyle = c; ctx.fillRect(px, ly + i * size * 0.04 - 6, 26, 6); text(ctx, t, px + 36, ly + i * size * 0.04, f(0.024), DIM);

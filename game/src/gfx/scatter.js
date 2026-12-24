@@ -16,7 +16,11 @@ export function scatterMeshes() {
   const reeds = new MeshBuilder();
   for (let i = 0; i < 7; i++) { const a = i * 0.9, r = 0.3 + (i % 3) * 0.25; reeds.at(Math.cos(a) * r, 0, Math.sin(a) * r, a, 1, 0.12 * (i % 2 ? 1 : -1)).box(0, 0, 0, 0.06, 1.8 + (i % 3) * 0.4, 0.06, [0.55, 0.52, 0.3]).box(0, 1.9, 0, 0.12, 0.35, 0.12, [0.4, 0.28, 0.16]).at(); }
   const tuft = new MeshBuilder(), W = [1, 1, 1];
-  for (let i = 0; i < 3; i++) { const a = (i / 3) * Math.PI, c = Math.cos(a) * 0.32, s = Math.sin(a) * 0.32; tuft.tri([-c, 0, -s], [c, 0, s], [0, 1, 0], W).tri([-c * 0.5, 0, -s * 0.5 + 0.1], [c * 0.6, 0, s * 0.6 + 0.1], [c * 0.3, 0.75, s * 0.3 + 0.12], W); }
+  // a clump of thin blades leaning out from its root, each a narrow sliver (both faces drawn)
+  for (let i = 0; i < 5; i++) {
+    const a = i * 2.4, r = 0.05 + (i % 3) * 0.05, c = Math.cos(a), sn = Math.sin(a), h = 0.75 + (i % 4) * 0.12, lean = 0.22 + (i % 2) * 0.12;
+    tuft.tri([c * r - sn * 0.035, 0, sn * r + c * 0.035], [c * r + sn * 0.035, 0, sn * r - c * 0.035], [c * (r + lean), h, sn * (r + lean)], W);
+  }
   return Object.fromEntries(Object.entries({ pine, oak, birch, rock, gorse, reeds, tuft }).map(([k, b]) => [k, b.data()]));
 }
 
@@ -58,16 +62,33 @@ export function grassAround(T, cx, cz, radius = 42) {
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const jx = frac(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453), jz = frac(Math.sin(i * 39.34 + j * 11.13) * 24634.6345);
     const x = (i + jx) * step, z = (j + jz) * step;
-    if (Math.hypot(x - cx, z - cz) > radius || T.waterDepthAt(x, z) > 0 || T.slopeAt(x, z) > 0.8) continue;
+    const r = Math.hypot(x - cx, z - cz);
+    if (r > radius || T.waterDepthAt(x, z) > 0) continue;
     const col = groundColor(T, x, z), y = T.heightAt(x, z), k = frac(Math.sin(i * 7.13 + j * 3.71) * 9631.17);
-    if (col[3] > 0.5) { if (k < 0.12) stones.push(x, y - 0.05, z, jx * 6.28, 0.12 + jz * 0.25, 1, 1, 1, 0, 0, 0, 0); continue; }
+    // steep or rocky ground breaks into angular rocks with grass between them
+    if (col[3] > 0.5 || T.slopeAt(x, z) > 0.6) {
+      if (k < 0.4) stones.push(x, y - 0.2, z, jx * 6.28, 0.25 + jz * 0.55, 0.9, 0.88, 0.85, 0, 0, 0, 0);
+      else for (let m = 0; m < 4; m++) {
+        const fl = m === 0 && k > 0.9, gc = fl ? FLOWERS[Math.floor(jz * 4)] : [0.34 + jz * 0.1, 0.46 + jx * 0.08, 0.2];
+        out.push(x + (m % 2 - 0.5) * 0.6, T.heightAt(x + (m % 2 - 0.5) * 0.6, z + (m >> 1) * 0.5) - 0.05, z + (m >> 1) * 0.5, jx * 6.28 + m, fl ? 0.2 : 0.22 + 0.1 * ((m + i) % 3), ...gc, 0, 0, 0, 0);
+      }
+      continue;
+    }
+    // in a field: stalks of wheat, bare plough, short green crop
+    const crop = fieldAt(x, z)?.crop;
+    if (crop) {
+      if (crop !== 'plough') out.push(x, y - 0.05, z, jx * 6.28, crop === 'wheat' ? 0.5 + jz * 0.15 : 0.22, ...(crop === 'wheat' ? [0.86, 0.72, 0.36] : [0.42, 0.6, 0.24]), 0, 0, 0, 0);
+      continue;
+    }
+    // close by, short grass grows dense
+    if (r < 14) for (const o of [0.5]) out.push(x + o * step * (jz - 0.5) * 2, y - 0.05, z + o * step, jx * 9 + o, 0.14 + o * 0.12, col[0] * 1.1, col[1] * 1.15, col[2], 0, 0, 0, 0);
     const tall = fbm(x / 9, z / 9, 2, 4), dry = fbm(x / 23, z / 23, 2, 8), heath = fbm(x / 17, z / 17, 2, 12);
     let s = (0.2 + jz * 0.2) * (0.55 + 1.1 * tall), c = [col[0] * 1.15, col[1] * 1.15, col[2]];
     const d = Math.max(0, Math.min(1, (dry - 0.45) * 2.5)) * 0.6;
     c = c.map((v, n) => v + ([0.86, 0.76, 0.44][n] - v) * d);
     if (heath > 0.68) { c = [0.5, 0.3, 0.42].map((v) => v * (0.85 + k * 0.4)); s *= 0.65; }
-    if (k < 0.035) { c = FLOWERS[Math.floor(jx * 4)]; s = 0.17 + jz * 0.06; } else if (k > 0.985) stones.push(x + 0.4, y - 0.05, z, jx * 6.28, 0.12 + jz * 0.2, 1, 1, 1, 0, 0, 0, 0);
-    out.push(x, y - 0.05, z, jx * 6.28, s, c[0], c[1], c[2], 0, 0, 0, 0);
+    if (k < 0.05) { c = FLOWERS[Math.floor(jx * 4)]; s = 0.17 + jz * 0.06; } else if (k > 0.985) stones.push(x + 0.4, y - 0.05, z, jx * 6.28, 0.12 + jz * 0.2, 1, 1, 1, 0, 0, 0, 0);
+    out.push(x, y - 0.05, z, jx * 6.28, r < 14 ? s * 0.6 : s, c[0], c[1], c[2], 0, 0, 0, 0);
   }
   return [new Float32Array(out), new Float32Array(stones)];
 }

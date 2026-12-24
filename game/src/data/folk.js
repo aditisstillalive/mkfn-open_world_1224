@@ -3,7 +3,7 @@
 export const HERO = {
   id: 'wayfarer', name: 'You, the Wayfarer', height: 1.82, build: 1.05, coat: [0.16, 0.42, 0.44], coatLen: 0.75,
   legs: [0.25, 0.2, 0.16], skin: [0.86, 0.66, 0.5], hair: [0.3, 0.18, 0.1], hat: 'brim', hatColor: [0.72, 0.5, 0.2],
-  scarf: [0.78, 0.2, 0.14], prop: 'pack', propColor: [0.48, 0.32, 0.18], staff: true, beard: false,
+  scarf: [0.78, 0.2, 0.14], capelet: [0.13, 0.34, 0.36], prop: 'pack', propColor: [0.48, 0.32, 0.18], staff: true, beard: false,
 };
 
 const folk = (id, name, height, build, coat, coatLen, legs, skin, hair, hat, hatColor, prop, propColor, beard, speed, companion, goes, wear, says) =>

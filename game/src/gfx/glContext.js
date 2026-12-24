@@ -29,7 +29,7 @@ export function setUniforms(gl, u, vals) {
     const v = vals[k];
     if (typeof v === 'number') gl.uniform1f(u[k], v);
     else if (v.length === 16) gl.uniformMatrix4fv(u[k], false, v);
-    else gl[v.length === 4 ? 'uniform4fv' : 'uniform3fv'](u[k], v);
+    else gl[v.length === 3 ? 'uniform3fv' : 'uniform4fv'](u[k], v);
   }
 }
 
@@ -73,11 +73,11 @@ export function drawMesh(gl, m) {
 }
 
 /** A single-channel texture, linear-filtered: bytes (wear, mist, updated in place) or, with `float`, heights. */
-export function makeByteTexture(gl, res, data, float = false) {
+export function makeByteTexture(gl, res, data, float = false, rows = res) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage2D(gl.TEXTURE_2D, 0, float ? gl.R16F : gl.R8, res, res, 0, gl.RED, float ? gl.FLOAT : gl.UNSIGNED_BYTE, data);
+  gl.texImage2D(gl.TEXTURE_2D, 0, float ? gl.R16F : gl.R8, res, rows, 0, gl.RED, float ? gl.FLOAT : gl.UNSIGNED_BYTE, data);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   return t;
 }

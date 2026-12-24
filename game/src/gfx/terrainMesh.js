@@ -2,7 +2,6 @@
 import { CELL, GRID } from '../world/terrain.js';
 import { REGIONS } from '../data/places.js';
 import { fbm, smooth, lerp } from '../core/noise.js';
-import { fieldAt } from '../world/fields.js';
 
 export const CHUNK = 32, CHUNKS = (GRID - 1) / CHUNK, LOD_STEPS = [1, 2, 4, 8];
 // the four chunk edges (north, south, west, east) that carry skirts, as grid (i, j) along t
@@ -24,12 +23,6 @@ export function groundColor(T, x, z) {
   const scree = smooth(0.28, 0.45, slope) * (1 - rock) * smooth(70, 130, h) * smooth(0.4, 0.6, fbm(x / 22, z / 22, 2, 31));
   let col = lerp3(lerp3(lerp3(c, [0.45, 0.28, 0.32], heather * 0.6), [0.6, 0.58, 0.54], scree * 0.8), crag, rock);
   col = lerp3(col, [0.27, 0.27, 0.16], smooth(0.2, 0.7, T.bogAt(x, z)));
-  // a village's fields in rows: ripe wheat, ploughed earth or green crop
-  const f = fieldAt(x, z);
-  if (f?.crop && slope < 0.22 && depth === 0) {
-    const rows = 0.84 + 0.16 * Math.sin(f.across * Math.PI * 18), crop = { wheat: [0.8, 0.69, 0.36], plough: [0.47, 0.36, 0.25], green: [0.4, 0.55, 0.23] }[f.crop];
-    col = lerp3(col, crop.map((v) => v * rows), 0.85 * smooth(0, 0.05, f.edge) * (1 - rock));
-  }
   col = lerp3(col, [0.94, 0.95, 0.97], smooth(250, 320, h + fbm(x / 50, z / 50, 2, 27) * 70) * (1 - smooth(0.5, 0.9, slope) * 0.7));
   if (depth > 0) col = lerp3(col, [0.36, 0.33, 0.26], smooth(0, 0.6, depth));
   return [...col, rock];

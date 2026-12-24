@@ -40,21 +40,39 @@ const fogged = (k, a = '1.0') => `c = mix(c, mistColor(), ${k});
 const litFS = (pre, k) => `${FS}${pre}
 void main() {
   vec3 n = normalize(vNor), v = normalize(uCam - vPos);
-  vec3 c = light(vCol.rgb, n) + vCol.rgb * vCol.a * (0.25 + 1.9 * uNight);
+  vec3 c = light(vCol.rgb, n) + vCol.rgb * vCol.a * (0.25 + 0.85 * uNight);
   // warm rim where a form turns away from the eye, strongest against a low sun
   c += uSunCol * pow(1.0 - max(dot(n, v), 0.0), 3.0) * (0.12 + 0.9 * max(dot(-v, uSun), 0.0)) * 0.8;
   ${fogged(k)}
 }`;
 
 // also used for water, which reads only vPos and vCol
+// the terrain picks, per vertex, the village whose ring of fields it lies in (or -1)
 const TERRAIN_VS = `${VS}
-void main() { vPos = aPos; vNor = aNor; vCol = aCol; gl_Position = uViewProj * vec4(aPos, 1.0); }`;
+uniform vec4 uVil[6]; flat out int vVil;
+void main() {
+  vPos = aPos; vNor = aNor; vCol = aCol; gl_Position = uViewProj * vec4(aPos, 1.0); vVil = -1;
+  for (int n = 0; n < 6; n++) { float r = length(aPos.xz - uVil[n].xy); if (r > 45.0 && r < 190.0) vVil = n; }
+}`;
 
 const TERRAIN_FS = `${FS}
+uniform sampler2D uField; uniform vec4 uVil[6], uPool[12]; flat in int vVil;
 void main() {
   vec2 uv = vPos.xz / 2048.0;
   float n1 = vnoise(vPos.xz * 0.35), n2 = vnoise(vPos.xz * 0.05);
   vec3 base = vCol.rgb * (0.88 + 0.2 * n2 + 0.08 * n1);
+  // a village's strip fields: the crop from its grid, rows along each strip (fading with distance), soft by the hedges
+  if (vVil >= 0) {
+    int n = vVil; vec2 d = vPos.xz - uVil[n].xy; float r = length(d);
+    vec2 q = vec2(d.x * uVil[n].z - d.y * uVil[n].w, d.x * uVil[n].w + d.y * uVil[n].z) / vec2(34.0, 22.0), cell = floor(q), f = q - cell;
+    float kind = texelFetch(uField, ivec2(n * 16 + int(cell.x) + 8, int(cell.y) + 10), 0).r * 4.25;
+    if (kind > 0.5 && r > 62.0 && r < 170.0) {
+      float edge = min(min(f.x, 1.0 - f.x) * 34.0, min(f.y, 1.0 - f.y) * 22.0), fw = fwidth(vPos.x) + fwidth(vPos.z);
+      float rows = 1.0 - 0.2 * (0.5 + 0.5 * sin(f.y * 52.8)) * (1.0 - smoothstep(0.4, 1.6, fw));
+      vec3 crop = kind < 1.5 ? vec3(0.8, 0.68, 0.34) : kind < 2.5 ? vec3(0.46, 0.35, 0.24) : vec3(0.4, 0.55, 0.22);
+      base = mix(base, crop * rows * (0.92 + 0.16 * n1), 0.88 * smoothstep(0.5, 1.8, edge) * (1.0 - vCol.a));
+    }
+  }
   // grass → bent → earth → road; the busiest wear nearby hides bent grass by roads, and on a road's core
   // two soft wheel lines run where the smoothed wear crosses its top, one each side of the crown
   float w = texture(uWear, uv).r, n3 = vnoise(vPos.xz * 1.7), n4 = vnoise(vPos.xz * 4.3), grain = n1 * 0.6 + n3 * 0.4;
@@ -65,11 +83,12 @@ void main() {
     if (w > 0.7) ws += texture(uWear, uv + d * 0.0008).r;
   }
   ws = w > 0.7 ? ws / 5.0 : w;
-  float edge = length(vec2(dFdx(w), dFdy(w))) / max(length(fwidth(vPos.xz)), 0.01) * 2.0;
+  // the road's shoulder, darker where its wear falls away (from the filtered wear, so no cell edges show)
+  float edge = (1.0 - smoothstep(0.8, 0.95, ws)) * smoothstep(0.5, 0.65, w);
   vec3 bent = mix(base, vec3(0.84, 0.78, 0.5), 0.45) * (0.97 + 0.12 * n3);
   vec3 earth = vec3(0.5, 0.4, 0.28) * (0.8 + 0.3 * grain);
   float rut = exp(-pow((ws - 0.93) / 0.035, 2.0)) * (0.7 + 0.3 * n3);
-  vec3 road = mix(vec3(0.7, 0.63, 0.49), vec3(0.86, 0.8, 0.66), grain) * (1.0 - 0.24 * rut) * (1.0 - 0.18 * smoothstep(0.03, 0.12, edge));
+  vec3 road = mix(vec3(0.7, 0.63, 0.49), vec3(0.86, 0.8, 0.66), grain) * (1.0 - 0.24 * rut) * (1.0 - 0.16 * edge);
   vec2 sc = vPos.xz * 2.6, sf = fract(sc) - 0.5;
   road = mix(road, vec3(0.58, 0.57, 0.53) * (0.85 + 0.4 * sf.y), step(0.93, hash(floor(sc))) * (1.0 - smoothstep(0.2, 0.36, length(sf))));
   vec3 c = mix(base, bent, smoothstep(0.03, 0.22, w + (n3 - 0.5) * 0.08) * (1.0 - smoothstep(0.35, 0.7, near)));
@@ -80,6 +99,8 @@ void main() {
   float print = step(0.8, hash(floor(pc) + 3.1)) * (1.0 - smoothstep(0.16, 0.3, length(pf * vec2(1.0, 0.55))));
   c *= 1.0 - 0.25 * print * smoothstep(0.05, 0.18, w) * (1.0 - smoothstep(0.28, 0.45, w));
   c = light(c, normalize(vNor));
+  // warm pools on the ground under lit windows and lamps
+  if (uNight > 0.02) for (int i = 0; i < 12; i++) { vec3 d = vPos - uPool[i].xyz; c += c * vec3(1.6, 1.05, 0.5) * uNight * exp(-dot(d, d) / (uPool[i].w * uPool[i].w)); }
   float wisp = vnoise(vPos.xz * 0.012 + uTime * 0.006) * 0.6 + vnoise(vPos.xz * 0.05) * 0.4;
   ${fogged('max(unseen(vPos.xz) * (0.62 + 0.3 * wisp), 0.92 * mistAlong(vPos))')}
 }`;
@@ -106,7 +127,8 @@ void main() {
   gl_Position = uViewProj * vec4(wp, 1.0);
 }`;
 
-const SCATTER_FS = litFS('', 'max(unseen(vPos.xz) * 0.82, 0.92 * mistAlong(vPos))');
+// trees stand out of the mist bank as the land does: thick at the root, thin by the crown
+const SCATTER_FS = litFS('', 'max(unseen(vPos.xz) * 0.7 * (1.0 - 0.75 * smoothstep(1.0, 12.0, vPos.y - texture(uHeight, vPos.xz / 2048.0).r)), 0.92 * mistAlong(vPos))');
 
 // grass tufts near the walker; worn ground flattens and shortens them
 const GRASS_VS = `${COMMON}
@@ -153,13 +175,16 @@ void main() {
     float along = -dot(sd, fw), acr = abs(dot(sd, vec2(fw.y, -fw.x)));
     float ring = (0.5 + 0.5 * sin(sr * 7.0 - uTime * 11.0)) * exp(-sr * 0.7);
     float wake = smoothstep(0.45, 0.8, vnoise(vec2(acr * 2.5, along * 0.5 - uTime * 3.0))) * exp(-acr * 0.8 - max(along, 0.0) * 0.18) * step(-0.6, along);
-    foam = clamp(ring * 0.7 + wake + exp(-sr * sr * 0.6) * 0.7, 0.0, 1.0) * uSplash.w * (0.65 + 0.35 * r2);
+    foam = clamp(ring * 0.4 + wake * 0.65 + exp(-sr * sr * 0.8) * 0.3, 0.0, 1.0) * uSplash.w * (0.4 + 0.6 * r2) * 0.8;
   }
   foam = max(foam, max(smoothstep(0.82, 0.95, r1 * 0.6 + r2 * 0.6) * min(1.0, vCol.a) * 0.35, clamp(vCol.a - 1.0, 0.0, 1.0) * (0.45 + 0.4 * r2)));
-  c = mix(c, vec3(0.97, 0.98, 0.98) * (uAmb + uSunCol * 0.8), foam * 0.95);
+  // foam and glints fade with distance, and the mist bank lies over water as over land
+  float near = 1.0 - smoothstep(150.0, 600.0, length(vPos - uCam));
+  c = mix(c, vec3(0.92, 0.94, 0.94) * (uAmb + uSunCol * 0.7), foam * 0.9 * near);
+  c = mix(vec3(0.22, 0.27, 0.24) * (uAmb + uSunCol * 0.6), c, near);
   vec3 h = normalize(uSun + v);
-  c += uSunCol * pow(max(dot(n, h), 0.0), 120.0) * 1.4;
-  ${fogged('unseen(vPos.xz) * 0.85', '0.86')}
+  c += uSunCol * pow(max(dot(n, h), 0.0), 120.0) * 1.4 * near;
+  ${fogged('max(unseen(vPos.xz) * 0.85, 0.92 * mistAlong(vPos))', '0.86')}
 }`;
 
 const SKY_VS = `

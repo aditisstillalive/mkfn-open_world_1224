@@ -31,7 +31,7 @@ const BUILDERS = {
     }
     // the moot hall with its bell turret, and the well
     b.box(0, -0.5, -8, 9, 6.5, 7, wall).roof(0, 6, -8, 9, 7, 4, roof).box(0, 9.5, -8, 2.2, 4.5, 2.2, WOOD).cyl(0, 14, -8, 1.7, 0, 3.2, 4, roof);
-    b.box(0, 11, -6.85, 0.9, 0.9, 0.1, WINDOW, 1); glow.push([0, 11.4, -6.7, 1, 0.8, 0.4, 1.4]);
+    b.box(0, 11, -6.85, 0.9, 0.9, 0.1, WINDOW, 1);
     // tall lit windows and a lit door on the hall, with warm light pooled on the ground before it
     b.box(0, -0.4, -4.45, 1.6, 2.8, 0.1, [0.95, 0.66, 0.3], 1);
     for (const x of [-3, 3]) { b.box(x, 1.4, -4.45, 1, 2.2, 0.1, WINDOW, 1); b.box(x, 1.4, -11.55, 1, 2.2, 0.1, WINDOW, 1); glow.push([x, 2.4, -4.2, 1, 0.75, 0.4, 2.6]); }
@@ -162,11 +162,20 @@ export function buildPlace(place, level = 0) {
 }
 
 /** A cairn of n stones (0..5): the stack you raise to lift the mist. */
+/** A cairn after n of its five stones: a tapering pile of flat angular stones set into the ground, four per stage
+ *  (an unstarted site shows a low ring), and a flag once it stands. */
 export function buildCairn(n) {
-  const b = new MeshBuilder();
-  b.cyl(0, -0.2, 0, 1.3, 1.3, 0.25, 9, DARKSTONE);
-  for (let i = 0; i < n; i++) b.sphere(Math.sin(i * 2.1) * 0.12, 0.25 + i * 0.52, Math.cos(i * 2.1) * 0.12, 0.62 - i * 0.07, i % 2 ? STONE : [0.7, 0.68, 0.62], 8, 0.62);
-  if (n >= 5) b.box(0, 0, 0, 0.1, 4.3, 0.1, WOOD).box(0.4, 3.7, 0, 0.8, 0.5, 0.03, [0.85, 0.3, 0.18]);
+  const b = new MeshBuilder(), layers = [7, 5, 4, 2, 1, 1], want = n ? n * 4 : 3;
+  let k = 0;
+  layers.forEach((count, L) => {
+    const r = 1.05 * (1 - L / 6.2), y = -0.22 + L * 0.36;
+    for (let i = 0; i < count && k < want; i++, k++) {
+      const a = (i / count) * Math.PI * 2 + L * 0.7, w = 0.62 - L * 0.06 + (k % 3) * 0.05;
+      b.at(Math.cos(a) * r * (count > 1 ? 1 : 0.1), y, Math.sin(a) * r * (count > 1 ? 1 : 0.1), a + k, 1, ((k * 7) % 5 - 2) * 0.06)
+        .sphere(0, 0, 0, w, k % 3 ? STONE : [0.7, 0.68, 0.62], 5, 0.42).at();
+    }
+  });
+  if (n >= 5) b.box(0, 0, 0, 0.1, 4.1, 0.1, WOOD).box(0.4, 3.5, 0, 0.8, 0.5, 0.03, [0.85, 0.3, 0.18]);
   return b.data();
 }
 

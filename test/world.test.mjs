@@ -156,3 +156,18 @@ test('content counts: 30 places in 6 regions, 30+ tasks, 8+ traveller types, 48 
   assert.equal(new Set(g.tasks.map((t) => t.id)).size, g.tasks.length);
   assert.ok(journeyStats(g).places === 30);
 });
+
+test('every river surface only falls downstream, rapids too', async () => {
+  const { makeGame } = await import('../game/src/play/game.js');
+  for (const r of makeGame().terrain.rivers) for (let i = 1; i < r.surf.length; i++) assert.ok(r.surf[i] < r.surf[i - 1], `${r.id} rises at point ${i}`);
+});
+
+test('fields: every village has cropped strips, hedged all round, and meadows with sheep', async () => {
+  const { cropGrid, fieldFurniture, fieldAt, FIELD_VILLAGES } = await import('../game/src/world/fields.js');
+  const grid = cropGrid(), { runs, stacks, sheep } = fieldFurniture();
+  assert.equal(grid.length, 16 * 20 * FIELD_VILLAGES.length);
+  assert.ok(grid.some((v) => v === 60) && grid.some((v) => v === 120) && grid.some((v) => v === 180));
+  assert.ok(runs.length > 100 && stacks.length > 0 && sheep.length > 0);
+  for (const [x, z] of sheep) assert.ok(!fieldAt(x, z)?.crop, 'sheep graze meadow, never a crop');
+  for (const { p } of FIELD_VILLAGES) assert.equal(fieldAt(p.x, p.z), null, 'no field in the village itself');
+});
