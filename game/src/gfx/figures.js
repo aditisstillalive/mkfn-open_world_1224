@@ -1,5 +1,4 @@
-// Bodies for the hero, every traveller type, Burr the pony, the ox cart and sheep. Each is a set of jointed
-// parts (legs and arms swing from hip and shoulder) built from a folk spec: hat, coat, face and what they carry.
+// Bodies for the hero, every traveller, Burr the pony, the ox cart and sheep: jointed parts from a folk spec.
 import { MeshBuilder } from './meshBuilder.js';
 
 const dark = (c, k = 0.7) => c.map((v) => v * k);
@@ -31,15 +30,13 @@ function head(b, spec, y) {
   }
 }
 
-/** A jointed person from a folk spec, in rounded low-poly forms: a tapered torso, a coat whose skirt falls in
- *  folds, ball-jointed arms and legs, boots. Parts: body (head, scarf, pack), legL/legR, armL/armR; y=0 at the feet. */
+/** A person in rounded low-poly forms: tapered torso, coat skirt in folds, ball-jointed limbs; y=0 at the feet. */
 export function buildPerson(spec) {
   const H = spec.height, k = H / 1.8, W = spec.build;
   const hip = 0.86 * k, shoulder = 1.42 * k, headY = 1.62 * k;
   const body = new MeshBuilder(), coat = spec.coat, len = 0.12 + spec.coatLen * 0.72 * k;
   body.lathe(0, hip - 0.04, 0, [[0.16 * W, 0], [0.155 * W, 0.14], [0.18 * W, 0.32 * k], [0.205 * W, shoulder - hip - 0.14], [0.19 * W, shoulder - hip - 0.02], [0.07, shoulder - hip + 0.05]], 10, coat, { sz: 0.7 });
   body.lathe(0, hip - 0.02, 0, [[0.168 * W, 0], [0.17 * W, 0.07]], 10, dark(coat, 0.45), { sz: 0.72 });
-  // the coat skirt hangs from the waist and flares, rippled into folds
   const flare = 0.2 * W + spec.coatLen * 0.1;
   body.lathe(0, hip + 0.04 - len, 0, [[flare, 0], [flare * 0.93, len * 0.4], [0.18 * W, len * 0.85], [0.165 * W, len]], 14, dark(coat, 0.94), { sz: 0.8, folds: 7, fold: -0.14 });
   body.cyl(0, shoulder, 0, 0.06, 0.055, 0.1, 8, spec.skin);
@@ -97,13 +94,11 @@ export function buildPerson(spec) {
     lantern: spec.prop === 'lantern' ? [0.3, shoulder - 0.6, 0.1] : null };
 }
 
-/** A four-legged animal in rounded forms: a barrel body, a neck rising to a long head with ears, legs with a
- *  knee or hock and a hoof, a tail. Pony and ox share it; the pony gets a mane, the ox horns and a yoke. */
+/** A barrel-bodied animal with a neck, a long head, jointed legs and hooves: the pony (mane) or the ox (horns). */
 function quadruped({ len, high, girth, col, mane, headCol, horns, saddle, headLen = 0.5, neck = 0.6 }) {
   const body = new MeshBuilder(), g = girth, hz = len / 2, HOOF = [0.13, 0.1, 0.08];
   body.at(0, high + 0.05, -hz - g * 0.35, 0, 1, Math.PI / 2)
     .lathe(0, 0, 0, [[0.35 * g, 0], [0.82 * g, 0.12 * len], [0.98 * g, 0.36 * len], [1.0 * g, 0.62 * len], [0.95 * g, 0.85 * len], [0.7 * g, len + 0.5 * g], [0.2 * g, len + 0.7 * g]], 12, col, { sz: 1.08 }).at();
-  // the neck: from the chest up and forward to the poll
   const chest = [0, high + 0.3 * g, hz + 0.1 * g], poll = [0, high + g + neck * 0.75, hz + g * 0.4 + neck * 0.5];
   body.limb(chest, poll, 0.62 * g, 0.34 * g, col, 9);
   if (!horns) body.limb([0, chest[1] + 0.5 * g, chest[2] - 0.42 * g], [0, poll[1] + 0.08, poll[2] - 0.12], 0.07, 0.06, mane, 5);
@@ -114,7 +109,6 @@ function quadruped({ len, high, girth, col, mane, headCol, horns, saddle, headLe
     body.limb([-g * 0.7, high + g * 1.0, -0.48], [g * 0.7, high + g * 1.0, -0.48], 0.11, 0.11, [0.45, 0.55, 0.62], 8);
   }
   if (horns) body.box(0, high + g * 1.05, hz + g * 0.2, g * 2.4, 0.12, 0.14, [0.45, 0.32, 0.18]);
-  // the head pivots at the poll: a long tapering skull to the muzzle, ears, eyes, forelock
   const head = new MeshBuilder(), hl = headLen, mz = [0, -hl * 0.62, hl * 0.78];
   head.limb([0, 0, 0], mz, 0.36 * g, 0.24 * g, headCol, 9);
   head.sphere(mz[0], mz[1] - 0.02, mz[2] + 0.02, 0.25 * g, dark(headCol, 0.8), 8, 0.9);

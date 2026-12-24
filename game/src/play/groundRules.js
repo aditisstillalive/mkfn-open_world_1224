@@ -34,17 +34,3 @@ export function groundAt(world, x, z, dx, dz, gaitName, rain = 0) {
   return out;
 }
 
-/** Seconds to cross a line of waypoints at `gaitName`, Infinity if any step is impassable: the route readout. */
-export function routeSeconds(world, pts, gaitName, rain = 0) {
-  let t = 0;
-  for (let i = 1; i < pts.length; i++) {
-    const [ax, az] = pts[i - 1], [bx, bz] = pts[i], len = Math.hypot(bx - ax, bz - az), n = Math.max(1, Math.ceil(len / 4));
-    for (let s = 0; s < n; s++) {
-      const x = ax + (bx - ax) * s / n, z = az + (bz - az) * s / n, dx = (bx - ax) / len, dz = (bz - az) / len;
-      const gr = groundAt(world, x, z, dx, dz, gaitName, rain);
-      if (gr.blocked || gr.factor <= 0) return Infinity;
-      t += (len / n) / (GAIT[gaitName].speed * gr.factor);
-    }
-  }
-  return t;
-}

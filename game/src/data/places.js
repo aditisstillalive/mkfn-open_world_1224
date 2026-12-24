@@ -86,4 +86,3 @@ export const TARNS = [
 ];
 
 export const placeById = (id) => PLACES.find((p) => p.id === id);
-export const regionById = (id) => REGIONS.find((r) => r.id === id);

@@ -1,13 +1,14 @@
 // GLSL for every pass. The terrain reads the wear texture (grass → bent → earth → road) and the mist texture
 // (what you have not seen lies under white ground fog); everything shares the same light and distance fog.
 
+const NOISE = `
+float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }`;
 const COMMON = `
 uniform mat4 uViewProj; uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb;
 uniform vec3 uFogCol; uniform float uFogDen; uniform float uTime; uniform float uNight;
-uniform sampler2D uWear; uniform sampler2D uMist;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+uniform sampler2D uWear; uniform sampler2D uMist;${NOISE}
 vec3 distanceFog(vec3 c, vec3 wp) {
   float d = length(wp - uCam);
   float f = 1.0 - exp(-pow(d * uFogDen, 1.35));
@@ -150,16 +151,12 @@ layout(location=0) in vec3 aPos; out vec2 vNdc;
 void main() { vNdc = aPos.xy; gl_Position = vec4(aPos.xy, 0.9999, 1.0); }`;
 
 export const SKY_FS = `
-uniform mat4 uInvViewProj; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uZenith; uniform vec3 uHorizon;
+uniform vec3 uFwd; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uZenith; uniform vec3 uHorizon;
 uniform vec3 uFogCol; uniform float uCloud; uniform float uTime; uniform float uNight; uniform float uDusk;
-in vec2 vNdc; out vec4 o;
-float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
-float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
-  return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }
+in vec2 vNdc; out vec4 o;${NOISE}
 float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p *= 2.07; a *= 0.5; } return s; }
 void main() {
-  vec4 a = uInvViewProj * vec4(vNdc, 1.0, 1.0), b = uInvViewProj * vec4(vNdc, -1.0, 1.0);
-  vec3 dir = normalize(a.xyz / a.w - b.xyz / b.w);
+  vec3 dir = normalize(uFwd + vNdc.x * uRight + vNdc.y * uUp);
   float t = dir.y;
   vec3 c = mix(uHorizon, uZenith, pow(clamp(t, 0.0, 1.0), 0.55));
   c = mix(c, uFogCol, smoothstep(0.12, -0.02, t));

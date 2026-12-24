@@ -1,5 +1,4 @@
-// A tiny modelling kit: boxes, tapered cylinders, cones, spheres and gable roofs, each with a colour and a glow,
-// placed in a movable frame. Every person, house, tower and tree in the game is built from these.
+// A tiny modelling kit — boxes, cylinders, spheres, lathes, limbs, roofs — in a movable frame; every model uses it.
 
 export class MeshBuilder {
   constructor() { this.v = []; this.frame = { x: 0, y: 0, z: 0, ry: 0, s: 1, rx: 0 }; }
@@ -61,10 +60,7 @@ export class MeshBuilder {
     }
     return this;
   }
-  /**
-   * Lathe: a profile [[radius, y], …] (bottom to top) turned about a vertical axis at (x, y, z), smooth-shaded.
-   * sx/sz stretch the section into an oval; folds/fold ripple the edge like cloth (count, depth as a fraction).
-   */
+  /** A profile [[r, y], …] turned about a vertical axis; sx/sz make it oval, folds/fold ripple it like cloth. */
   lathe(x, y, z, prof, seg, col, { sx = 1, sz = 1, folds = 0, fold = 0, e = 0 } = {}) {
     const ring = (k, i) => {
       const a = (i / seg) * Math.PI * 2, r = prof[k][0] * (1 + fold * Math.sin(a * folds) * (k / (prof.length - 1)));

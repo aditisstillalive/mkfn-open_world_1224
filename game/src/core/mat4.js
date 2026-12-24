@@ -34,12 +34,3 @@ export const mat4 = {
     return new Float32Array([m00 * s, m10 * s, m20 * s, 0, m01 * s, m11 * s, m21 * s, 0, m02 * s, m12 * s, m22 * s, 0, x, y, z, 1]);
   },
 };
-
-/** Project a world point to pixel coordinates; null when behind the camera. */
-export function projectToScreen(viewProj, p, w, h) {
-  const m = viewProj, x = p[0], y = p[1], z = p[2];
-  const cw = m[3] * x + m[7] * y + m[11] * z + m[15];
-  if (cw <= 0.01) return null;
-  return [((m[0] * x + m[4] * y + m[8] * z + m[12]) / cw * 0.5 + 0.5) * w,
-    (1 - ((m[1] * x + m[5] * y + m[9] * z + m[13]) / cw * 0.5 + 0.5)) * h];
-}

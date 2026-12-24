@@ -1,6 +1,5 @@
-// Which places your trodden ground joins. The wear grid keeps a coarse 256² map (8 m cells) of walked ground;
-// one breadth-first flood from every reached place at once gives each walked cell to its nearest place, and
-// two places are directly linked where their territories touch. One flood, reused arrays, no rescans.
+// Which places your trodden ground joins: one flood from every reached place over the 8 m walked grid gives each
+// walked cell to its nearest place; two places are directly linked where their territories touch.
 import { WORLD_SIZE } from '../data/places.js';
 
 export const NET_RES = 256;
@@ -15,10 +14,7 @@ export function makeFloodScratch() {
   return { owner: new Int16Array(NN), parent: new Int32Array(NN), dist: new Int32Array(NN), queue: new Int32Array(NN) };
 }
 
-/**
- * Flood walked ground (walked[k] or extra[k]) from every seed place at once. seeds: [{x, z, r}] — each seed's own
- * ground within r metres counts as its territory, walked or not. Fills scratch.owner (-1 none), parent, dist.
- */
+/** Flood walked (or extra) cells from every seed {x, z, r} at once; fills F.owner (-1 none), parent, dist. */
 export function floodTerritories(walked, extra, seeds, F) {
   const { owner, parent, dist, queue } = F;
   owner.fill(-1);

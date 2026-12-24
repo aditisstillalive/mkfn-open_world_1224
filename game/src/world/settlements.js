@@ -19,7 +19,7 @@ export function bridgeGeometry(site) {
   let best = 0, bd = 1e9;
   for (let i = 0; i < r.pts.length - 1; i++) { const d = Math.hypot((r.pts[i][0] + r.pts[i + 1][0]) / 2 - site.x, (r.pts[i][1] + r.pts[i + 1][1]) / 2 - site.z); if (d < bd) { bd = d; best = i; } }
   const a = r.pts[best], b = r.pts[best + 1], l = Math.hypot(b[0] - a[0], b[1] - a[1]);
-  const ax = -(b[1] - a[1]) / l, az = (b[0] - a[0]) / l; // across the stream
+  const ax = -(b[1] - a[1]) / l, az = (b[0] - a[0]) / l;
   return { x: site.x, z: site.z, ax, az, half: r.width * 0.5 + 14, width: 8 };
 }
 
@@ -27,7 +27,6 @@ export function makeBridgeLookup(S, terrain) {
   const geo = BRIDGE_SITES.map((s) => ({ site: s, g: bridgeGeometry(s) }));
   for (const o of geo) {
     const { g } = o;
-    // each end of the deck sits on its own bank; the span arches between them
     o.endA = terrain.heightAt(g.x - g.ax * g.half, g.z - g.az * g.half) + 0.15;
     o.endB = terrain.heightAt(g.x + g.ax * g.half, g.z + g.az * g.half) + 0.15;
     o.deck = (o.endA + o.endB) / 2;
@@ -69,11 +68,7 @@ export function addCairnStone(S, x, z, fog) {
   return null;
 }
 
-/**
- * Re-read the trodden ground: which reached places your paths now join (new links, with the path travellers
- * will follow), which villages earn a market, which bridge sites a road has met. One flood from every reached
- * place at once: places are directly linked where their walked territories touch. Returns event lines.
- */
+/** Re-read the trodden ground: new links (where reached places' walked territories touch), markets, bridge sites met. */
 export function updateNetwork(S, wear, bridgeMask, F) {
   const events = [];
   const reached = PLACES.filter((p) => S.visited[p.id]);
@@ -135,7 +130,6 @@ export function stepBridges(S, dt, wear, lookup) {
     if (v === undefined || v >= 1) continue;
     S.bridges[o.site.id] = Math.min(1, v + dt / 45);
     if (S.bridges[o.site.id] >= 1) {
-      // pave only the approaches on each bank, never the riverbed under the span
       const g = o.g;
       for (const sd of [-1, 1]) wear.trace(g.x + sd * g.ax * (g.half - 1), g.z + sd * g.az * (g.half - 1), g.x + sd * g.ax * (g.half + 14), g.z + sd * g.az * (g.half + 14), 2.4, 400, ROAD);
       events.push(`${o.site.name} is finished. The far bank is open.`);

@@ -24,7 +24,8 @@ if (!R) {
 function start() {
   const cam = makeCamera(), input = makeInput(view), sound = makeSound(g);
   let mode = shot ? 'shot' : 'title', last = performance.now(), saveClock = 20, lost = false;
-  const perf = (window.__perf = { frames: 0, avg: 0, worst: 0 });
+  // frame cost in ms (whole frame, and the simulation alone), read by tools/perftest.mjs
+  const perf = (window.__perf = { frames: 0, avg: 0, worst: 0, sim: 0, simWorst: 0 });
   const setMode = (m) => { mode = m; input.clear(); input.lock(m === 'play'); };
 
   view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
@@ -62,7 +63,8 @@ function start() {
       if (input.ui.map || input.ui.close) setMode('play');
     } else {
       input.camYaw = cam.yaw;
-      advance(g, input, dt);
+      const s0 = performance.now(); advance(g, input, dt); const sm = performance.now() - s0;
+      perf.sim += (sm - perf.sim) * 0.05; if (perf.frames > 30) perf.simWorst = Math.max(perf.simWorst, sm);
       stepCamera(cam, g.player, input, g.terrain, dt);
       if (input.ui.map) setMode('map');
       saveClock -= dt;

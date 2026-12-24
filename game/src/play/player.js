@@ -18,7 +18,6 @@ export function stepPlayer(p, input, world, dt) {
   const T = world.terrain;
   const ix = input.side, iz = input.fwd, mag = Math.min(1, Math.hypot(ix, iz));
   const cy = Math.cos(input.camYaw), sy = Math.sin(input.camYaw);
-  // camera forward on the ground is (-sin yaw, -cos yaw); right is (cos yaw, -sin yaw)
   let dx = -sy * iz + cy * ix, dz = -cy * iz - sy * ix;
   const dl = Math.hypot(dx, dz) || 1; dx /= dl; dz /= dl;
   const wantsRun = input.run && mag > 0 && (p.mounted || p.stamina > 0.05);
@@ -53,11 +52,9 @@ export function stepPlayer(p, input, world, dt) {
     p.stamina = Math.max(0, Math.min(1, p.stamina - spend * dt + (spend < 0.03 ? 0.09 * dt : 0)));
   } else p.stamina = Math.min(1, p.stamina + 0.05 * dt);
   if (p.speed > 0.4) {
-    // ~45 wear at the centre per pass on foot (one walk bends the grass), ~55 under hooves: pace-independent.
     const r = p.mounted ? 2.1 : 1.5;
     world.wear.stamp(p.x, p.z, r, (p.mounted ? 19.5 : 22.5) * p.speed * dt);
   }
-  // clear the mist only after moving a couple of metres: standing still sees nothing new
   if (!(Math.hypot(p.x - (p.seenX ?? -1e9), p.z - (p.seenZ ?? -1e9)) < 2)) {
     p.seenX = p.x; p.seenZ = p.z;
     world.fog.reveal(p.x, p.z, sightRadius(p.y - (world.localBase ? world.localBase(p.x, p.z) : p.y)));

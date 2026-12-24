@@ -122,8 +122,7 @@ const BUILDERS = {
   },
 };
 
-/** Every ford in world coordinates: a line of flat stepping stones across the stream, and a striped depth post on
- *  each bank so a rider can read how deep it runs. geo(f) gives the crossing direction and half-width. */
+/** Fords in world coordinates: stepping stones across the stream and a striped depth post on each bank. */
 export function buildFords(fords, terrain, geo) {
   const b = new MeshBuilder();
   for (const f of fords) {
@@ -170,8 +169,7 @@ export function buildLamp() {
   return b.data();
 }
 
-/** A stone bridge along local z from bank (z = -half, height ya) to bank (z = half, yb), arched by `rise`.
- *  Heights are relative to the model origin. Below progress 1: the arch ribs and a scaffold, deck still open. */
+/** A stone bridge from bank (z=-half, ya) to bank (z=half, yb), arched by `rise`; scaffold until progress 1. */
 export function buildBridge(half, progress, ya, yb, rise) {
   const b = new MeshBuilder(), seg = 16, done = Math.floor(seg * Math.min(1, progress));
   const y = (z) => { const t = z / half; return ya + (yb - ya) * (t + 1) / 2 + rise * (1 - t * t); };
@@ -182,7 +180,6 @@ export function buildBridge(half, progress, ya, yb, rise) {
       b.at(0, ym, zm, 0, 1, -tilt).box(0, -0.45, 0, 7.6, 0.55, l + 0.12, STONE).box(-3.7, 0.05, 0, 0.4, 0.75, l + 0.12, DARKSTONE).box(3.7, 0.05, 0, 0.4, 0.75, l + 0.12, DARKSTONE).at();
     } else b.at(0, ym, zm, 0, 1, -tilt).box(-3, -0.4, 0, 0.3, 0.3, l, WOOD).box(3, -0.4, 0, 0.3, 0.3, l, WOOD).at();
   }
-  // the arch ring under the span and two cutwaters standing in the stream
   for (let i = 0; i <= 10; i++) { const z = -half * 0.8 + (1.6 * half * i) / 10; b.box(0, y(z) - 2.2, z, 7.2, 1.6, 1.6 * half / 10 + 0.1, DARKSTONE); }
   for (const z of [-half * 0.45, half * 0.45]) b.box(0, Math.min(ya, yb) - 5, z, 6.4, y(z) - Math.min(ya, yb) + 3.2, 2.4, DARKSTONE);
   if (progress < 1) for (const z of [-half * 0.6, 0, half * 0.6]) b.box(4.4, y(z) - 6, z, 0.25, 7, 0.25, WOOD).box(-4.4, y(z) - 6, z, 0.25, 7, 0.25, WOOD);
