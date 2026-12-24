@@ -59,7 +59,7 @@ void main() {
   float w = texture(uWear, uv).r, n3 = vnoise(vPos.xz * 1.7), grain = n1 * 0.6 + n3 * 0.4;
   vec2 e = vec2(1.0 / 1024.0, 0.0);
   float edge = abs(texture(uWear, uv + e.xy).r - texture(uWear, uv - e.xy).r) + abs(texture(uWear, uv + e.yx).r - texture(uWear, uv - e.yx).r);
-  vec3 bent = mix(base, vec3(0.72, 0.68, 0.42), 0.3) * (0.97 + 0.12 * n3);
+  vec3 bent = mix(base, vec3(0.84, 0.78, 0.5), 0.45) * (0.97 + 0.12 * n3);
   vec3 earth = vec3(0.38, 0.28, 0.18) * (0.85 + 0.3 * grain);
   vec3 road = mix(vec3(0.74, 0.67, 0.52), vec3(0.88, 0.82, 0.68), grain) * (1.0 - 0.2 * smoothstep(0.02, 0.09, edge));
   road = mix(road, vec3(0.56, 0.55, 0.52), step(0.9, hash(floor(vPos.xz * 2.5))) * 0.7);
@@ -68,8 +68,8 @@ void main() {
   c = mix(c, road, smoothstep(0.5, 0.95, w + (grain - 0.5) * 0.18) * (1.0 - vCol.a * 0.5));
   // boot prints pressed into bent grass and soft earth
   vec2 pc = vPos.xz * 2.4, pf = fract(pc) - 0.5;
-  float print = step(0.7, hash(floor(pc) + 3.1)) * (1.0 - smoothstep(0.16, 0.3, length(pf * vec2(1.0, 0.55))));
-  c *= 1.0 - 0.3 * print * smoothstep(0.05, 0.2, w) * (1.0 - smoothstep(0.45, 0.75, w));
+  float print = step(0.8, hash(floor(pc) + 3.1)) * (1.0 - smoothstep(0.16, 0.3, length(pf * vec2(1.0, 0.55))));
+  c *= 1.0 - 0.25 * print * smoothstep(0.05, 0.18, w) * (1.0 - smoothstep(0.28, 0.45, w));
   c = light(c, normalize(vNor));
   float wisp = vnoise(vPos.xz * 0.012 + uTime * 0.006) * 0.6 + vnoise(vPos.xz * 0.05) * 0.4;
   ${fogged('max(unseen(vPos.xz) * (0.62 + 0.3 * wisp), 0.92 * mistAlong(vPos))')}

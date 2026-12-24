@@ -23,13 +23,18 @@ const JOURNEY = [
 
 const pt = (w) => (typeof w === 'string' ? [placeById(w).x, placeById(w).z] : w);
 
-/** Wear one leg as a walker would; `fade` [from, to] thins the feet along it. */
+/** Wear one leg as a walker would; `fade` [from, to] thins the feet along it, or [[u, feet], …] sets them in stages. */
+const feetAt = (fade, u) => {
+  if (!Array.isArray(fade[0])) return fade[0] + (fade[1] - fade[0]) * u ** 0.8;
+  const k = fade.findIndex(([v]) => v >= u), [u0, f0] = fade[Math.max(0, k - 1)], [u1, f1] = fade[k];
+  return u1 > u0 ? f0 + (f1 - f0) * (u - u0) / (u1 - u0) : f1;
+};
 function walkLeg(g, { route, passes, fade, width = 1 }, rng) {
   const pts = route.map(pt), line = [];
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 2);
     for (let s = 1; s <= n; s++) {
-      const t = s / n, f = fade ? fade[0] + (fade[1] - fade[0]) * ((i - 1 + t) / (pts.length - 1)) ** 0.8 : passes, feet = Math.floor(f) + (rng() < f % 1 ? 1 : 0);
+      const t = s / n, f = fade ? feetAt(fade, (i - 1 + t) / (pts.length - 1)) : passes, feet = Math.floor(f) + (rng() < f % 1 ? 1 : 0);
       const wob = Math.sin(t * Math.PI) * (valueNoise(t * 4 + i * 3.1, ax * 0.01, 77) - 0.5) * Math.min(40, l * 0.12);
       const x = ax + (bx - ax) * t - (bz - az) / l * wob, z = az + (bz - az) * t + (bx - ax) / l * wob;
       for (let k = 0; k < feet; k++) g.wear.stamp(x + (rng() - 0.5) * 1.6 * width, z + (rng() - 0.5) * 1.6 * width, (1.7 + f * 0.12) * width, 38);
@@ -63,9 +68,10 @@ function replayJourney(g, legs, opts = {}) {
 
 // Each shot: sky, where the walker stands and faces, and the camera.
 const SHOTS = {
-  cover: { hour: 17.2, weather: 'fair', skip: [3], frontier: { route: ['wendlow', [1058, 1745], [1096, 1792], [1106, 1842], [1101, 1886]], passes: 8, fade: [10, 1.2], width: 1.2 },
-    onLeg: [7, 1], face: 'oldthorn', pony: [4.5, -1.5], cam: { from: [1099, 1894], up: 4.2, at: [1140, 1772], atUp: -6, fov: 1.15 },
-    cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe'], track: 'reach:oldthorn', msg: 'Untrodden ground. The Old Thorn stands somewhere in the mist.' },
+  cover: { hour: 17.2, weather: 'fair', skip: [3], frontier: { route: ['wendlow', [1058, 1745], [1096, 1792], [1106, 1842], [1101, 1886]], passes: 8, fade: [[0, 22], [0.4, 14], [0.55, 4.5], [0.8, 3.5], [0.86, 1.8], [1, 1.6]], width: 1.2 },
+    onLeg: [7, 1], face: [1118, 1933], pony: [2.2, -4.5], cam: { from: [1105.5, 1888.6], up: 2.6, at: [1046, 1812], atUp: -1, fov: 1.1 },
+    walkOn: [0, 0.22], walkers: [['carter', 0, -1, 1.5], ['pedlar', 22, 1, -1], ['minstrel', 46, -1, 1]],
+    cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe'], track: 'reach:lookout', msg: "Untrodden ground. Shepherd's Lookout stands above the mist." },
   ford: { hour: 15.2, weather: 'rain', frontier: { route: [[1000, 1112], [1060, 1098], [1120, 1074], [1162, 1056], [1166, 1000], [1210, 940], [1330, 822]], passes: 3 },
     at: [968, 1083], face: [1160, 1050], mounted: true, cam: { from: [958, 1080], up: 5, at: [1150, 1040], atUp: -3, fov: 1.1 },
     cairns: ['kettle', 'wendlow', 'twinfirs', 'millrise'], msg: 'Rain: Cress Ford runs deep. Wendlow Bridge stays dry.' },
@@ -98,9 +104,11 @@ function clearSpot(g, line, i0, d, k) {
   return i0;
 }
 
-/** Travellers in view: [folk, metres ahead, +1 coming / -1 going, side offset]. */
+/** Travellers in view: [folk, metres ahead, +1 coming / -1 going, side offset], on the walker's leg or on
+ *  `walkOn` [leg, from fraction, reversed]. */
 function poseWalkers(g, s, i0) {
-  const line = g.legLines[s.onLeg[0]], dir = s.onLeg[2] ? -1 : 1, key = Object.keys(g.S.links)[0];
+  const [leg, from, rev] = s.walkOn || s.onLeg, line = g.legLines[leg], dir = rev ? -1 : 1, key = Object.keys(g.S.links)[0];
+  if (s.walkOn) i0 = Math.floor(from * (line.length - 1));
   const at = (k) => line[Math.max(0, Math.min(line.length - 1, k))];
   s.walkers.forEach(([id, ahead, toward, off], n) => {
     const k = i0 + dir * Math.round(ahead / 2), a = at(k), b = at(k + dir * 3), fx = b[0] - a[0], fz = b[1] - a[1], l = Math.hypot(fx, fz) || 1;
@@ -114,7 +122,11 @@ export function setupShot(g, name, over = {}) {
   const base = SHOTS[name] || SHOTS.cover, s = { ...base, cam: { ...base.cam } };
   if (over.hour) s.hour = +over.hour;
   if (over.weather) s.weather = over.weather;
-  for (const kv of (over.cam || '').split(',').filter(Boolean)) { const [k, v] = kv.split(':'); s.cam[k] = k === 'from' || k === 'at' ? v.split('/').map(Number) : +v; }
+  if (over.track) Object.assign(s, { track: over.track, msg: over.msg });
+  for (const kv of (over.cam || '').split(',').filter(Boolean)) {
+    const [k, v] = kv.split(':'), pt = v.split('/').map(Number);
+    if (k === 'face' || k === 'pony') s[k] = pt; else s.cam[k] = k === 'from' || k === 'at' ? pt : +v;
+  }
   const legs = JOURNEY.filter((_, i) => !(s.skip || []).includes(i));
   replayJourney(g, [...legs, ...[s.frontier || []].flat()], s);
   Object.assign(g.sky, { hour: s.hour, weather: s.weather, next: s.weather, blend: 1, timer: 1e9 });
