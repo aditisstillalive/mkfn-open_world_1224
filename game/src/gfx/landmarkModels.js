@@ -37,6 +37,21 @@ const BUILDERS = {
     for (const x of [-3, 3]) { b.box(x, 1.4, -4.45, 1, 2.2, 0.1, WINDOW, 1); b.box(x, 1.4, -11.55, 1, 2.2, 0.1, WINDOW, 1); glow.push([x, 2.4, -4.2, 1, 0.75, 0.4, 2.6]); }
     for (const x of [-4.55, 4.55]) for (const z of [-9.6, -6.4]) { b.box(x, 1.4, z, 1, 2.2, 0.1, WINDOW, 1, Math.PI / 2); glow.push([x * 1.04, 2.4, z, 1, 0.75, 0.4, 2.2]); }
     glow.push([0, 0.4, -2.4, 1, 0.7, 0.35, 5]);
+    // timber frame: corner posts, studs and rails; a door frame, one plank leaf shut and one swung out
+    const BEAM = [0.22, 0.15, 0.09];
+    for (const [x, z] of corners(4.5, 3.5)) b.box(x, -0.5, z - 8, 0.4, 6.6, 0.4, BEAM);
+    for (const [x, z, r] of [[0, -4.42, 0], [0, -11.58, 0], [-4.58, -8, 1.57], [4.58, -8, 1.57]]) for (const y of [3.9, 5.6]) b.box(x, y, z, r ? 7 : 9, 0.3, 0.1, BEAM, 0, r);
+    for (const x of [-1.75, 1.75, -0.95, 0.95]) b.box(x, -0.5, -4.4, 0.3, x * x > 1 ? 4.4 : 3.2, 0.16, BEAM);
+    b.box(0, 2.4, -4.4, 2.2, 0.3, 0.16, BEAM);
+    for (const [hx, hz, r] of [[-0.8, -4.37, 0], [0.8, -4.4, -1.2]]) { const P = turn(hx, 0, hz, r); for (let i = 0; i < 3; i++) b.box(...P(0.14 + i * 0.27, -0.4, 0), 0.25, 2.8, 0.08, i % 2 ? WOOD : [0.33, 0.23, 0.14], 0, r); }
+    // on both gable ends a framed plank door under a lantern, and a round lit window with dark tracery; a clock on the turret
+    for (const s of [-1, 1]) {
+      b.at(s * 4.5, 0, -8, s * 1.571).box(0, -0.5, 0, 1.6, 3.1, 0.2, BEAM).box(0, 2.8, 0.2, 0.25, 0.35, 0.25, WINDOW, 1);
+      for (let i = 0; i < 3; i++) b.box(i * 0.27 - 0.27, -0.5, 0.1, 0.25, 2.8, 0.06, i % 2 ? WOOD : [0.33, 0.23, 0.14]);
+      b.at(s * 4.95, 7.4, -8, s * 1.571, 1, 1.571).cyl(0, 0, 0, 0.8, 0.8, 0.06, 12, WINDOW, 1).box(0, 0.06, 0, 1.6, 0.03, 0.1, BEAM).box(0, 0.06, 0, 0.1, 0.03, 1.6, BEAM);
+      glow.push(lit(s * 5.2, 2.6, -8, 2.4));
+    }
+    b.at(0, 10.35, -6.9, 0, 1, 1.571).cyl(0, 0, 0, 0.55, 0.55, 0.05, 12, WHITE, 0.4).box(0, 0.05, -0.2, 0.07, 0.03, 0.4, BEAM).box(0.13, 0.05, 0, 0.26, 0.03, 0.08, BEAM).at();
     b.cyl(9, 0, 6, 1.2, 1.2, 0.8, 10, STONE).box(9, 0.8, 6, 0.15, 2, 0.15, WOOD).roof(9, 2.6, 6, 2.2, 1.6, 0.8, roof);
     return 18;
   },
