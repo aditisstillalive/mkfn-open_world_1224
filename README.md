@@ -30,5 +30,7 @@ F ride Burr the pony (or whistle for him) · hold E beside a place to stack its 
 ## Layout
 `game/src/core` maths and noise · `data` places, folk · `world` terrain, wear, mist, road network,
 settlements, travellers, curios · `play` rules, player, camera, input, tasks, weather, save · `gfx` WebGL2
-renderer, shaders, meshes · `ui` HUD, map. `node --test test/*.test.mjs` runs the rule tests;
-`tools/shots.sh` renders the screenshots.
+renderer, shaders, meshes · `ui` HUD, map · `shots.js` screenshot scenes (loaded only with `?shot=`).
+`node --test test/*.test.mjs` runs the rule tests (every link, market, bridge and carry task completable,
+network rebuild under 4 ms, damaged saves refused); `tools/shots.sh` renders the screenshots;
+`tools/playtest.mjs` plays title → walk → ride → map; `tools/perftest.mjs` times a late-game save in play.

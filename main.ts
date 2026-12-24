@@ -3,9 +3,10 @@
 //
 // The game: a 3D open upland written on raw WebGL2 (no library), in game/. Six regions, thirty places
 // (six villages, twenty-four landmarks), two rivers with fords and three bridge sites, ten traveller
-// types, weather and a day cycle, a pony to ride, a task book generated from the place data, and a save
-// in localStorage. Where you walk, grass bends, wears to earth and becomes road; raising a cairn lifts
-// the mist for good; villagers walk the paths you made, light them, bridge them and trade on them.
+// types in rounded low-poly forms, weather and a day cycle, wind, steps and bells in WebAudio, a pony to
+// ride, eighty tasks generated from the place data, and a save in localStorage. Where you walk, grass
+// bends, wears to earth and becomes road; raising a cairn lifts the mist for good; villagers walk the
+// paths you made, light them, bridge them and trade on them; the ending is a map of the roads you made.
 //
 // This program hands the game in: it copies game/ and screenshots/ to /output (or $MAKEFUN_OUTPUT_DIR)
 // and writes /output/dossier.json with the kit's buildDossier, after checking the hand-in limits itself.
@@ -58,8 +59,12 @@ cpSync(join(root, 'game'), join(out, 'game'), { recursive: true });
 mkdirSync(join(out, 'screenshots'), { recursive: true });
 cpSync(join(root, 'screenshots'), join(out, 'screenshots'), { recursive: true });
 try {
-  writeFileSync(join(out, 'dossier.json'), buildDossier(out, caps));
+  const dossier = buildDossier(out, caps);
+  writeFileSync(join(out, 'dossier.json'), dossier);
   console.log(`main.ts: TRODDEN handed in to ${out} (game/, screenshots/, dossier.json)`);
+  // the judge reads the source in the dossier text: say so if any of it had to be left out
+  const cut = /\[Cut at \d+ bytes: [^\]]*\]/.exec(JSON.parse(Buffer.from(dossier).toString('utf8')).text ?? '');
+  if (cut) console.warn(`main.ts: dossier text ${cut[0]}`);
 } catch (err) {
   if (!(err instanceof DossierError)) throw err;
   console.error(`main.ts: buildDossier refused the entry: ${err.message}`);
