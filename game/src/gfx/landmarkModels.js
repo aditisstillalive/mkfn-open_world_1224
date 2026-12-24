@@ -123,8 +123,12 @@ const BUILDERS = {
     return 7;
   },
   tower(b, glow) {
-    b.cyl(0, -0.5, 0, 4, 3.6, 19, 10, [0.56, 0.54, 0.5]);
-    for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; if (i % 3 !== 1) b.box(Math.cos(a) * 3.4, 18.5, Math.sin(a) * 3.4, 1.4, 1.6 + (i % 2), 1, [0.52, 0.5, 0.46], 0, -a); }
+    // a tapering shaft on four stepped buttresses, a corbelled gallery and broken battlements, a banner on a pole
+    b.cyl(0, -0.5, 0, 4, 3.4, 17.5, 10, [0.56, 0.54, 0.5]).cyl(0, 16.4, 0, 3.5, 4.5, 1.3, 10, [0.5, 0.48, 0.44]).cyl(0, 17.6, 0, 4.5, 4.4, 1.1, 10, [0.55, 0.53, 0.49]);
+    for (let i = 0; i < 4; i++) { const a = (i / 4) * Math.PI * 2 + 0.4, c = Math.cos(a), s = Math.sin(a); b.box(c * 4.2, -0.5, s * 4.2, 1.6, 6, 1.4, [0.5, 0.48, 0.44], 0, -a).box(c * 3.9, 5.5, s * 3.9, 1.1, 3.5, 0.9, [0.52, 0.5, 0.46], 0, -a); }
+    for (let i = 0; i < 12; i++) { const a = (i / 12) * Math.PI * 2; if (i !== 4 && i !== 5) b.box(Math.cos(a) * 4.2, 18.6, Math.sin(a) * 4.2, 1.3, i === 6 ? 0.7 : 1.4 + (i % 2) * 0.5, 0.8, [0.52, 0.5, 0.46], 0, -a); }
+    for (const y of [6, 9]) b.box(-3.3, y, 1.9, 0.3, 1.4, 0.6, WINDOW, 1, -2.1);
+    b.cyl(-3.1, 18.6, -1.6, 0.12, 0.1, 7, 4, WOOD).box(-3.1, 23.6, -0.6, 0.08, 1.4, 2, [0.72, 0.16, 0.12], 0, 0.15);
     b.box(0, 0, 3.8, 1.4, 2.6, 0.4, WOOD).box(0, 12, 3.65, 0.7, 1.2, 0.2, WINDOW, 1); glow.push(lit(0, 12.6, 3.9, 2.5));
     b.box(4.8, -0.5, -2, 3, 6, 2.5, [0.5, 0.48, 0.44], 0, 0.4);
     // the shepherds' beacon burns in an iron basket on the roof, seen across the valley

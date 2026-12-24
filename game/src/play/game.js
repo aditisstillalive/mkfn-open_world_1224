@@ -75,7 +75,7 @@ export function stepGame(g, input, dt) {
   const grade = (w) => (w >= ROAD) + (w >= PATH), x0 = p.x, z0 = p.z, was = grade(g.wear.at(x0, z0));
   stepPlayer(p, input, g, dt);
   const now = grade(g.wear.at(x0, z0));
-  if (now > was && !(g.gradeSaid > g.time - 6)) { g.gradeSaid = g.time; say(g, now > 1 ? 'Your path is now a road.' : 'Your trail is now a path.'); }
+  if (now > was && !(g.gradeSaid > g.time - 6)) { g.gradeSaid = g.time; say(g, now > 1 ? 'Your path is now a road.' : 'Your trail is now a path.'); if (now > 1) g.flash = { x: x0, z: z0, h: p.heading, t: g.time }; }
   for (const place of noteVisits(g.S, p.x, p.z)) say(g, `You reach ${place.name}.${place.kind === 'village' ? '' : ' Hold E to stack its cairn.'}`);
   // hold E at a reached place: a stone each 0.6 s
   if (!input.hold || p.mounted) g.stoneClock = 0.45;

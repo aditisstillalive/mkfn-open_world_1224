@@ -62,13 +62,14 @@ export function makeTerrain() {
     for (const [x, z] of r.pts) { const s = Math.min(prev - (r.rapids ? 0.15 : 0.6), sample(x, z) - (r.rapids ? 4 : 3)); surf.push(s); prev = s; }
     T.rivers.push({ ...r, surf });
     each((x, z, k) => {
-      const n = nearestOnRiver(r, x, z), valley = r.width * 0.5 + r.valley;
+      // the banks wander: the stream's half-width swells and narrows along its course
+      const n = nearestOnRiver(r, x, z), hw = r.width * 0.5 * (0.72 + 0.6 * valueNoise(x / 45, z / 45, 21)), valley = hw + r.valley;
       if (n.d > valley) return;
       const s = lerp(surf[n.i], surf[n.i + 1], n.t), depth = lerp(r.pts[n.i][2], r.pts[n.i + 1][2], n.t);
-      const bankT = smooth(r.width * 0.5, valley, n.d);
+      const bankT = smooth(hw, valley, n.d);
       H[k] = Math.min(H[k], lerp(s + 1.2, H[k], bankT * (0.75 + 0.25 * valueNoise(x / 30, z / 30, 9))));
-      if (n.d < r.width * 0.5 + 3) {
-        const q = n.d / (r.width * 0.5 + 3);
+      if (n.d < hw + 3) {
+        const q = n.d / (hw + 3);
         H[k] = Math.min(H[k], s - depth * (1 - q * q) + 0.3);
         W[k] = s; bog[k] = 0;
       }

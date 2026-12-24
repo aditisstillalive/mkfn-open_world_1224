@@ -45,7 +45,7 @@ export function createRenderer(canvas, g) {
   // tree shadows (the first five kinds): only within 340 m of the eye
   R.treeShade = Object.keys(si).slice(0, 5).map((k) => ({ m: makeMesh(gl, sm[k]), all: si[k] }));
   R.tuft = makeMesh(gl, sm.tuft); R.stone = makeMesh(gl, sm.rock);
-  R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.78, 0.68, 0.52], 5, 0.75).data());
+  R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.62, 0.53, 0.41], 7, 0.75).data());
   const upload = (fig) => ({ ...fig, parts: fig.parts.map((p) => ({ ...p, m: makeMesh(gl, p.mesh) })) });
   R.hero = upload(buildPerson(HERO, true)); R.pony = upload(buildPony()); R.sheep = upload(buildSheep()); R.oxcart = upload(buildOxCart());
   R.folk = Object.fromEntries(FOLK.map((f) => [f.id, upload(buildPerson(f))]));
@@ -83,7 +83,7 @@ function frustumPlanes(m) {
 /** Hedges, haystacks and oaks, not on worn ground: a mesh per village (or `only`), its pieces kept to reopen. */
 function buildHedges(R, g, only = -1) {
   const T = g.terrain, { runs, stacks } = R.fields, worn = (x, z) => g.wear.at(x, z) > 30, hs = (a) => { const s = Math.sin(a) * 43758.5; return s - Math.floor(s); };
-  const SEC = [[-1, 0, -0.95, 0.3], [-0.55, 1, -0.5, 0.87], [0.55, 1, 0.5, 0.87], [1, 0, 0.95, 0.3]], GATE = [0.45, 0.34, 0.22], HC = [0.22, 0.34, 0.14];
+  const SEC = [[-1, 0, -0.95, 0.3], [-0.6, 0.92, -0.55, 0.83], [0, 1.1, 0, 1], [0.6, 0.92, 0.55, 0.83], [1, 0, 0.95, 0.3]], GATE = [0.45, 0.34, 0.22], HC = [0.22, 0.34, 0.14];
   PLACES.filter((p) => p.kind === 'village').forEach((v, vi) => {
     if (only >= 0 && vi !== only) return;
     const b = new MeshBuilder(), kept = [];
@@ -93,20 +93,23 @@ function buildHedges(R, g, only = -1) {
       let l = Math.hypot(x1 - x0, z1 - z0); const ux = (x1 - x0) / l, uz = (z1 - z0) / l, r = hs(i), ry = Math.atan2(ux, uz);
       x0 -= ux * 0.9; z0 -= uz * 0.9; x1 += ux * 0.9; z1 += uz * 0.9; l += 1.8;
       // a gated gap in one run in eight, a tree standing in some
-      const n = 2 * Math.ceil(l / 9), gap = r < 0.125 ? 2 * Math.floor(n * (0.1 + hs(i + 0.5) * 0.3)) : -1, at = (t) => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
+      const n = 2 * Math.ceil(l / 6), gap = r < 0.125 ? 2 * Math.floor(n * (0.1 + hs(i + 0.5) * 0.3)) : -1, at = (t) => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
       const on = [...Array(n)].map((_, k) => { const [x, z] = at((k + 0.5) / n);
-        return k >> 1 !== gap >> 1 && T.waterDepthAt(x, z) <= 0 && T.slopeAt(x, z) <= 0.3 && !worn(x, z) && kept.push(x, z) > 0; });
+        // no hedge where a used trail runs, anywhere across its width or length
+        const clear = [[0, 0], [2.2, 0], [-2.2, 0], [0, 1.4], [0, -1.4]].every(([a, c]) => !worn(x + ux * a + uz * c, z + uz * a - ux * c));
+        return k >> 1 !== gap >> 1 && T.waterDepthAt(x, z) <= 0 && T.slopeAt(x, z) <= 0.3 && clear && kept.push(x, z) > 0; });
       // joints on a gently wandering line (true at the corners), softly swelling; every stretch end capped
       const sp = l / n, J = [...Array(n + 1)].map((_, k) => {
         const w = k % n ? (hs(i * 7 + k) - 0.5) * 0.25 : 0, [ax, az] = at(k / n), x = ax + uz * w, z = az - ux * w, e = k && !on[k - 1] || k < n && !on[k], f = e ? 0.8 : 1;
         return [x, T.heightAt(x, z) - 0.3, z, (1.7 + hs(x + z * 3) * 0.3) * f, (1.05 + hs(x * 3 + z) * 0.2) * f];
       });
       J.forEach((q, k) => q.push(((J[k + 1] || q)[3] - (J[k - 1] || q)[3]) / sp / 2));
-      const P = ([x, y, z, h, w], [sx, sy]) => [x + uz * w * sx, y + h * sy, z - ux * w * sx], N = (q, [, , nx, ny]) => [uz * nx - ux * q[5] * ny, ny, -ux * nx - uz * q[5] * ny];
-      const cap = (q, d) => { const nm = [ux * d, 0.6, uz * d], [a, c, e, f] = SEC.map((c) => P(q, c)); b.triN(a, c, e, nm, nm, nm, HC).triN(a, e, f, nm, nm, nm, HC); };
+      // leafy: every vertex pushed in or out a little (the same push wherever it is shared), most on the top
+      const P = ([x, y, z, h, w], [sx, sy]) => { const px = x + uz * w * sx, pz = z - ux * w * sx, j = hs(px * 12.9 + pz * 78.2) - 0.5, e = hs(pz * 9.7 + px * 31.4) - 0.5; return [px + uz * e * 0.45 * sy, y + h * sy + j * 0.55 * sy, pz - ux * e * 0.45 * sy]; }, N = (q, [, , nx, ny]) => [uz * nx - ux * q[5] * ny, ny, -ux * nx - uz * q[5] * ny];
+      const cap = (q, d) => { const nm = [ux * d, 0.6, uz * d], v = SEC.map((c) => P(q, c)); for (let m = 1; m < v.length - 1; m++) b.triN(v[0], v[m], v[m + 1], nm, nm, nm, HC); };
       for (let k = 0; k < n; k++) if (on[k]) {
         const A = J[k], B = J[k + 1];
-        for (let m = 0; m < 3; m++) {
+        for (let m = 0; m < SEC.length - 1; m++) {
           const s0 = SEC[m], s1 = SEC[m + 1], c = HC.map((q) => q * (0.9 + hs(k + i) * 0.2));
           b.triN(P(A, s0), P(B, s0), P(B, s1), N(A, s0), N(B, s0), N(B, s1), c).triN(P(A, s0), P(B, s1), P(A, s1), N(A, s0), N(B, s1), N(A, s1), c);
         }
@@ -280,6 +283,12 @@ export function drawFrame(R, g, cam, w, h) {
   for (const v of g.villagers) figure(R.folk[v.type.id], v.x, T.heightAt(v.x, v.z), v.z, v.heading + Math.sin(g.time * 0.3 + v.x) * 0.6, g.time * 1.5, 0.15);
   const q = p.pony;
   figure(R.pony, q.x, q.y, q.z, q.heading, q.stride * 1.15, Math.min(1, q.speed / 4));
+  // the stretch that has just become road: a bright line of dust runs back along both its edges for 1.5 s
+  const rf = g.flash, fa = rf ? g.time - rf.t : 9;
+  if (fa < 1.5) for (let k = 0; k < 26; k++) for (const sd of [-1.3, 1.3]) {
+    const d = k * 0.5, on = Math.max(0, 1 - Math.abs(d / 12 - fa / 1.2) * 1.6) * (1 - fa / 1.5), x = rf.x - Math.sin(rf.h) * d + Math.cos(rf.h) * sd, z = rf.z - Math.cos(rf.h) * d - Math.sin(rf.h) * sd, y = T.heightAt(x, z) + 0.03;
+    if (on > 0.05) addGlow(x, y + 0.15, z, 2.6 * on, 2 * on, 0.95 * on, 0.6 + on * 0.8);
+  }
   // a fast pony kicks up dust on worn ground
   const wet = T.waterDepthAt(q.x, q.z) > 0.05;
   if (q.speed > 4 && !wet && g.wear.at(q.x, q.z) > 90) {

@@ -107,8 +107,12 @@ export function grassAround(T, cx, cz, radius = 42) {
     const d = Math.max(0, Math.min(1, (dry - 0.45) * 2.5)) * 0.6;
     c = c.map((v, n) => v + ([0.86, 0.76, 0.44][n] - v) * d);
     if (heath > 0.68) { c = [0.5, 0.3, 0.42].map((v) => v * (0.85 + k * 0.4)); s *= 0.65; }
-    if (k < 0.05) { c = FLOWERS[Math.floor(jx * 4)]; s = 0.17 + jz * 0.06; } else if (k > 0.985) stones.push(x + 0.4, y - 0.05, z, jx * 6.28, 0.12 + jz * 0.2, 1, 1, 1, 0, 0, 0, 0);
-    out.push(x, y - 0.05, z, jx * 6.28, r < 14 ? s * 0.6 : s, c[0], c[1], c[2], 0, 0, 0, 0);
+    if (k < 0.07) { c = FLOWERS[Math.floor(jx * 4)]; s = 0.17 + jz * 0.06; } else if (k > (r < 25 ? 0.95 : 0.985)) stones.push(x + 0.4, y - 0.05, z, jx * 6.28, 0.08 + jz * 0.15, 0.74, 0.72, 0.68, 0, 0, 0, 0);
+    // tall stems gone to seed, pale heads over the green
+    else if (k > 0.82 && k < 0.9) { c = [0.82, 0.76, 0.52]; s *= 1.7; }
+    out.push(x, y - 0.05, z, jx * 6.28, r < 3 ? s * 0.6 : s, c[0], c[1], c[2], 0, 0, 0, 0);
+    // close by, a second, uneven tuft in each cell
+    if (r < 25 && k > 0.3) out.push(x + 0.55 - jz, y - 0.05, z + 0.5 - jx, jz * 6.28, s * (0.6 + k * 0.7), c[0] * 0.9, c[1] * 0.95, c[2], 0, 0, 0, 0);
   }
   return [new Float32Array(out), new Float32Array(stones)];
 }

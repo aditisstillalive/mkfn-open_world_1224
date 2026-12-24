@@ -99,17 +99,21 @@ void main() {
   float edge = (1.0 - smoothstep(0.8, 0.95, ws)) * smoothstep(0.5, 0.65, w);
   vec3 bent = mix(base, vec3(0.84, 0.78, 0.5), 0.45) * (0.97 + 0.12 * n3);
   vec3 earth = vec3(0.5, 0.4, 0.28) * (0.8 + 0.3 * grain);
+  // near the eye: a fine detail layer, deeper ruts and a crisp, broken edge where path meets grass (all gone by 60 m)
+  float nd = 1.0 - smoothstep(25.0, 60.0, length(vPos - uCam)), fine = vnoise(vPos.xz * 11.0) * 0.6 + vnoise(vPos.xz * 23.0) * 0.4;
   float rut = exp(-pow((ws - 0.93) / 0.035, 2.0)) * (0.7 + 0.3 * n3);
-  vec3 road = mix(vec3(0.7, 0.63, 0.49), vec3(0.86, 0.8, 0.66), grain) * (1.0 - 0.24 * rut) * (1.0 - 0.16 * edge);
+  vec3 road = mix(vec3(0.7, 0.63, 0.49), vec3(0.86, 0.8, 0.66), grain) * (1.0 - (0.24 + 0.3 * nd) * rut) * (1.0 - 0.16 * edge);
   vec2 sc = vPos.xz * 2.6, sf = fract(sc) - 0.5;
   road = mix(road, vec3(0.58, 0.57, 0.53) * (0.85 + 0.4 * sf.y), step(0.93, hash(floor(sc))) * (1.0 - smoothstep(0.2, 0.36, length(sf))));
   vec3 c = mix(base, bent, smoothstep(0.03, 0.22, w + (n3 - 0.5) * 0.08) * (1.0 - smoothstep(0.35, 0.7, near)));
-  c = mix(c, earth, smoothstep(0.16, 0.45, w + (grain - 0.5) * 0.2 + (n4 - 0.5) * 0.22));
+  float ew = mix(0.29, 0.07, nd), eb = w + (grain - 0.5) * 0.2 + (n4 - 0.5) * 0.22 + (fine - 0.5) * 0.25 * nd;
+  c = mix(c, earth, smoothstep(0.305 - ew, 0.305 + ew, eb));
   c = mix(c, road, smoothstep(0.5, 0.9, w + (grain - 0.5) * 0.14 + (n4 - 0.5) * 0.16) * (1.0 - vCol.a * 0.5));
   // boot prints pressed into bent grass and soft earth
   vec2 pc = vPos.xz * 2.4, pf = fract(pc) - 0.5;
   float print = step(0.8, hash(floor(pc) + 3.1)) * (1.0 - smoothstep(0.16, 0.3, length(pf * vec2(1.0, 0.55))));
-  c *= 1.0 - 0.25 * print * smoothstep(0.05, 0.18, w) * (1.0 - smoothstep(0.28, 0.45, w));
+  c *= 1.0 - (0.25 + 0.2 * nd) * print * smoothstep(0.05, 0.18, w) * (1.0 - smoothstep(0.28, 0.45, w));
+  c *= 1.0 + (fine - 0.5) * 0.3 * nd;
   c = light(c, normalize(vNor));
   // warm pools on the ground under lit windows and lamps
   c += pool(vPos, c * vec3(1.6, 1.05, 0.5), 1.0);

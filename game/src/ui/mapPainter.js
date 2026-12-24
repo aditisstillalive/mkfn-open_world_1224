@@ -59,10 +59,10 @@ export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
     const w = ctx.measureText(text).width + 6, hh = parseFloat(ctx.font.match(/(\d+(\.\d+)?)px/)[1]) + 2;
     for (const [dx, dy] of spots) {
       const r = [x + dx - w / 2, y + dy - hh / 2, w, hh];
-      if (taken.some((q) => r[0] < q[0] + q[2] && q[0] < r[0] + r[2] && r[1] < q[1] + q[3] && q[1] < r[1] + r[3])) continue;
+      if (r[0] < ox + 6 || r[0] + r[2] > ox + S(2048) - 6 || taken.some((q) => r[0] < q[0] + q[2] && q[0] < r[0] + r[2] && r[1] < q[1] + q[3] && q[1] < r[1] + r[3])) continue;
       taken.push(r); ink(text, x + dx, y + dy, hh); return;
     }
-    if (must) ink(text, x + spots[0][0], y + spots[0][1], hh);
+    if (must) ink(text, Math.min(ox + S(2048) - w / 2 - 6, Math.max(ox + w / 2 + 6, x + spots[0][0])), y + spots[0][1], hh);
   };
   for (const p of PLACES) { const m = Math.max(10, S(30 * I)); taken.push([ox + S(p.x) - m / 2, oy + S(p.z) - m / 2, m, m]); }
   if (opts.regions) {
