@@ -208,4 +208,9 @@ test('the game speaks at a cairn over walked roads, at a dry ford toward the tas
   Object.assign(g.player, { x: a.x + 200, z: a.z }); advance(g, idle(), 1 / 60);
   Object.assign(g.player, { x: a.x + 10, z: a.z }); g.sky.hour = 22; advance(g, idle(), 1 / 60);
   assert.ok(said(g, 'Wendlow trades by lamplight. Chalkcombe still waits to the west.'), g.messages.map((m) => m.text).join(' | '));
+  // a curio task (whose point lies 10 m from Wendlow) names no place
+  g = fresh();
+  Object.assign(g.player, { x: a.x + 200, z: a.z }); g.S.markets.wendlow = true; g.sky.hour = 22; g.tracked = 'curio:commons'; advance(g, idle(), 1 / 60);
+  Object.assign(g.player, { x: a.x + 10, z: a.z }); advance(g, idle(), 1 / 60);
+  assert.ok(said(g, 'Wendlow trades by lamplight.') && !g.messages.some((m) => /waits/.test(m.text)));
 });

@@ -75,7 +75,7 @@ void main() {
       float edge = min(min(f.x, 1.0 - f.x) * 34.0, min(f.y, 1.0 - f.y) * 22.0), fw = fwidth(vPos.x) + fwidth(vPos.z);
       float rows = 1.0 - 0.2 * (0.5 + 0.5 * sin(f.y * 52.8)) * (1.0 - smoothstep(0.4, 1.6, fw));
       vec3 crop = kind < 1.5 ? vec3(0.8, 0.68, 0.34) : kind < 2.5 ? vec3(0.46, 0.35, 0.24) : vec3(0.4, 0.55, 0.22);
-      base = mix(base, crop * rows * (0.92 + 0.16 * n1), 0.88 * smoothstep(0.5, 1.8, edge) * (1.0 - vCol.a));
+      base = mix(base, crop * rows * (0.92 + 0.16 * n1), 0.88 * smoothstep(0.5, 1.8 + fw * 2.5, edge) * (1.0 - vCol.a)); // edges widen with the pixel footprint, so far strips do not alias
     }
   }
   // grass → bent → earth → road; busy wear hides bent grass by roads and on a road's core

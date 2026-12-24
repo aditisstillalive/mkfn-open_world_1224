@@ -2,7 +2,7 @@
 import { lerp, clamp, smooth } from '../core/noise.js';
 
 const DAY_SECONDS = 720;
-const WEATHERS = [
+export const WEATHERS = [
   { id: 'clear', name: 'Clear', rain: 0, cloud: 0.15, haze: 0.7 },
   { id: 'fair', name: 'Fair, high cloud', rain: 0, cloud: 0.45, haze: 0.85 },
   { id: 'overcast', name: 'Overcast', rain: 0, cloud: 0.85, haze: 1.1 },

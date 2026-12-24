@@ -31,8 +31,9 @@ function start() {
   view.addEventListener('webglcontextrestored', () => { R = createRenderer(view, g); lost = !R; if (R) { input.lock(mode === 'play'); sound.quiet(false); } });
 
   // a bad save starts a fresh journey
-  if (!shot && !params.has('new')) { try { loadFrom(localStorage, g, () => rebuildNetwork(g, true)); } catch { } }
-  rebuildNetwork(g, true);
+  let loaded = false;
+  if (!shot && !params.has('new')) { try { loaded = loadFrom(localStorage, g, () => rebuildNetwork(g, true)); } catch { } }
+  if (!loaded) rebuildNetwork(g, true);
   cam.yaw = g.player.heading + Math.PI;
 
   if (shot) {

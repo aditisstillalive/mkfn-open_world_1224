@@ -52,14 +52,16 @@ export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
   // a label tries spots round its mark, else drops (unless `must`)
   const taken = [];
+  // names sit on a soft paper-coloured halo so they read over relief and roads
+  const ink = (text, x, y, hh) => { ctx.save(); ctx.strokeStyle = 'rgba(246,236,212,0.8)'; ctx.lineWidth = Math.max(2, hh * 0.22); ctx.lineJoin = 'round'; ctx.strokeText(text, x, y); ctx.restore(); ctx.fillText(text, x, y); };
   const place = (text, x, y, spots, must) => {
     const w = ctx.measureText(text).width + 6, hh = parseFloat(ctx.font.match(/(\d+(\.\d+)?)px/)[1]) + 2;
     for (const [dx, dy] of spots) {
       const r = [x + dx - w / 2, y + dy - hh / 2, w, hh];
       if (taken.some((q) => r[0] < q[0] + q[2] && q[0] < r[0] + r[2] && r[1] < q[1] + q[3] && q[1] < r[1] + r[3])) continue;
-      taken.push(r); ctx.fillText(text, x + dx, y + dy); return;
+      taken.push(r); ink(text, x + dx, y + dy, hh); return;
     }
-    if (must) ctx.fillText(text, x + spots[0][0], y + spots[0][1]);
+    if (must) ink(text, x + spots[0][0], y + spots[0][1], hh);
   };
   for (const p of PLACES) { const m = Math.max(10, S(30 * I)); taken.push([ox + S(p.x) - m / 2, oy + S(p.z) - m / 2, m, m]); }
   if (opts.regions) {

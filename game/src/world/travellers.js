@@ -1,7 +1,6 @@
 // Travellers walk each link back and forth, wearing it into road.
 import { FOLK, GOODS } from '../data/folk.js';
 import { placeById, PLACES } from '../data/places.js';
-import { pathLength } from './roadNetwork.js';
 import { noteTrip } from './settlements.js';
 import { makeRng } from '../core/noise.js';
 
@@ -24,16 +23,17 @@ export function makeTravellers(seed = 7) {
 
 function spawnOn(TR, S, key) {
   const L = S.links[key], a = placeById(L.a), b = placeById(L.b);
-  const type = folkById[TR.rng.pick(folkForLink(a, b, L.lamps.length > 0))], fwd = TR.rng() < 0.5, t = TR.rng() * pathLength(L.path);
+  const type = folkById[TR.rng.pick(folkForLink(a, b, L.lamps.length > 0))], fwd = TR.rng() < 0.5, t = TR.rng() * L.length;
   const from = fwd ? a : b, to = fwd ? b : a, tr = { id: TR.nextId++, type, key, dir: fwd ? 1 : -1, t, seg: 0, x: 0, z: 0, heading: 0, stride: 0,
     speed: type.speed * (0.9 + TR.rng() * 0.2), pause: 0, goods: GOODS[from.gives] || 'news', to: to.name,
     flock: type.companion === 'sheep' ? [0, 1, 2, 3].map(() => ({ ox: TR.rng.range(-3, 3), oz: TR.rng.range(-5, -1), x: 0, z: 0, h: 0 })) : null };
-  placeOnPath(tr, L.path);
+  placeOnPath(tr, L);
   TR.list.push(tr);
 }
 
-function placeOnPath(tr, path) {
-  let t = tr.dir > 0 ? tr.t : pathLength(path) - tr.t;
+function placeOnPath(tr, L) {
+  const path = L.path;
+  let t = tr.dir > 0 ? tr.t : L.length - tr.t;
   for (let i = 1; i < path.length; i++) {
     const [ax, az] = path[i - 1], [bx, bz] = path[i], l = Math.hypot(bx - ax, bz - az);
     if (t <= l || i === path.length - 1) {
@@ -63,11 +63,11 @@ export function stepTravellers(TR, S, world, dt) {
     if (tr.pause > 0) { tr.pause -= dt; continue; }
     tr.t += tr.speed * dt;
     tr.stride += tr.speed * dt;
-    if (tr.t >= pathLength(L.path)) {
+    if (tr.t >= L.length) {
       tr.t = 0; tr.dir = -tr.dir; tr.pause = 2 + TR.rng() * 3;
       const ev = noteTrip(S, tr.key); if (ev) events.push(ev);
     }
-    placeOnPath(tr, L.path);
+    placeOnPath(tr, L);
     world.wear.stamp(tr.x, tr.z, tr.type.companion === 'oxcart' ? 2.6 : 1.4, 12 * tr.type.wear * tr.speed * dt);
     if (tr.flock) tr.flock.forEach((s, i) => {
       const c = Math.cos(tr.heading), sn = Math.sin(tr.heading);
