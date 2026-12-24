@@ -1,57 +1,59 @@
-// A tiny modelling kit — boxes, cylinders, spheres, lathes, limbs, roofs — in a movable frame; every model uses it.
+// A tiny modelling kit: boxes, cylinders, spheres, lathes, limbs and gable roofs placed in a movable frame.
+const TAU = Math.PI * 2, BOX_FACES = [[4, 7, 6, 5], [0, 1, 2, 3], [3, 2, 6, 7], [1, 0, 4, 5], [2, 1, 5, 6], [0, 3, 7, 4]];
+const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
+const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
+export const corners = (x, z) => [[-x, -z], [x, -z], [-x, z], [x, z]];
+/** Maps local (px, py, pz) to a footprint at (x, y, z) turned ry about the vertical. */
+export const turn = (x, y, z, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (px, py, pz) => [x + c * px + s * pz, y + py, z - s * px + c * pz]; };
 
 export class MeshBuilder {
-  constructor() { this.v = []; this.frame = { x: 0, y: 0, z: 0, ry: 0, s: 1, rx: 0 }; }
+  constructor() { this.v = []; this.at(); }
   at(x = 0, y = 0, z = 0, ry = 0, s = 1, rx = 0) { this.frame = { x, y, z, ry, s, rx }; return this; }
-  _xf(x, y, z) {
-    const f = this.frame, c = Math.cos(f.ry), s = Math.sin(f.ry), cx = Math.cos(f.rx), sx = Math.sin(f.rx);
-    const y1 = y * cx - z * sx, z1 = y * sx + z * cx;
-    return [f.x + (c * x + s * z1) * f.s, f.y + y1 * f.s, f.z + (-s * x + c * z1) * f.s];
-  }
   _xn(x, y, z) {
     const f = this.frame, c = Math.cos(f.ry), s = Math.sin(f.ry), cx = Math.cos(f.rx), sx = Math.sin(f.rx);
     const y1 = y * cx - z * sx, z1 = y * sx + z * cx;
     return [c * x + s * z1, y1, -s * x + c * z1];
   }
+  _xf(x, y, z) {
+    const f = this.frame, p = this._xn(x, y, z);
+    return [f.x + p[0] * f.s, f.y + p[1] * f.s, f.z + p[2] * f.s];
+  }
   tri(a, b, c, col, e = 0) {
-    const ux = b[0] - a[0], uy = b[1] - a[1], uz = b[2] - a[2], vx = c[0] - a[0], vy = c[1] - a[1], vz = c[2] - a[2];
-    let nx = uy * vz - uz * vy, ny = uz * vx - ux * vz, nz = ux * vy - uy * vx;
-    const l = Math.hypot(nx, ny, nz) || 1; nx /= l; ny /= l; nz /= l;
-    const A = this._xf(...a), B = this._xf(...b), C = this._xf(...c), N = this._xn(nx, ny, nz);
-    for (const p of [A, B, C]) this.v.push(p[0], p[1], p[2], N[0], N[1], N[2], col[0], col[1], col[2], e);
+    const n = cross(sub(b, a), sub(c, a)), l = Math.hypot(...n) || 1, N = n.map((q) => q / l);
+    return this.triN(a, b, c, N, N, N, col, e);
   }
-  /** Smooth-shaded triangle with per-vertex normals (for rounded heads and canopies). */
+  /** Smooth-shaded triangle with per-vertex normals. */
   triN(a, b, c, na, nb, nc, col, e = 0) {
-    const P = [a, b, c].map((p) => this._xf(...p)), N = [na, nb, nc].map((n) => this._xn(...n));
-    for (let i = 0; i < 3; i++) this.v.push(P[i][0], P[i][1], P[i][2], N[i][0], N[i][1], N[i][2], col[0], col[1], col[2], e);
+    for (const [p, n] of [[a, na], [b, nb], [c, nc]]) {
+      const P = this._xf(...p), N = this._xn(...n);
+      this.v.push(P[0], P[1], P[2], N[0], N[1], N[2], col[0], col[1], col[2], e);
+    }
+    return this;
   }
-  quad(a, b, c, d, col, e) { this.tri(a, b, c, col, e); this.tri(a, c, d, col, e); }
+  quad(a, b, c, d, col, e) { return this.tri(a, b, c, col, e).tri(a, c, d, col, e); }
   /** Box standing on (x,y,z), size sx·sy·sz, turned ry about its own centre. */
   box(x, y, z, sx, sy, sz, col, e = 0, ry = 0) {
-    const hx = sx / 2, hz = sz / 2, c = Math.cos(ry), s = Math.sin(ry);
-    const P = (px, py, pz) => [x + c * px + s * pz, y + py, z - s * px + c * pz];
-    const p = [P(-hx, 0, -hz), P(hx, 0, -hz), P(hx, 0, hz), P(-hx, 0, hz), P(-hx, sy, -hz), P(hx, sy, -hz), P(hx, sy, hz), P(-hx, sy, hz)];
-    this.quad(p[4], p[7], p[6], p[5], col, e); this.quad(p[0], p[1], p[2], p[3], col, e);
-    this.quad(p[3], p[2], p[6], p[7], col, e); this.quad(p[1], p[0], p[4], p[5], col, e);
-    this.quad(p[2], p[1], p[5], p[6], col, e); this.quad(p[0], p[3], p[7], p[4], col, e);
+    const hx = sx / 2, hz = sz / 2, P = turn(x, y, z, ry);
+    const p = [0, sy].flatMap((py) => [P(-hx, py, -hz), P(hx, py, -hz), P(hx, py, hz), P(-hx, py, hz)]);
+    for (const f of BOX_FACES) this.quad(...f.map((i) => p[i]), col, e);
     return this;
   }
   /** Tapered cylinder (r1 at the base, r2 at the top; r2 = 0 makes a cone). */
   cyl(x, y, z, r1, r2, h, seg, col, e = 0, caps = true) {
+    const rim = (i, r, dy) => { const a = (i / seg) * TAU; return [x + Math.cos(a) * r, y + dy, z + Math.sin(a) * r]; };
+    const top = [x, y + h, z], base = [x, y, z];
     for (let i = 0; i < seg; i++) {
-      const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
-      const b0 = [x + Math.cos(a0) * r1, y, z + Math.sin(a0) * r1], b1 = [x + Math.cos(a1) * r1, y, z + Math.sin(a1) * r1];
-      const t0 = [x + Math.cos(a0) * r2, y + h, z + Math.sin(a0) * r2], t1 = [x + Math.cos(a1) * r2, y + h, z + Math.sin(a1) * r2];
-      if (r2 > 0) this.quad(b0, t0, t1, b1, col, e); else this.tri(b0, [x, y + h, z], b1, col, e);
-      if (caps && r2 > 0) this.tri([x, y + h, z], t1, t0, col, e);
-      if (caps) this.tri([x, y, z], b0, b1, col, e);
+      const b0 = rim(i, r1, 0), b1 = rim(i + 1, r1, 0), t0 = rim(i, r2, h), t1 = rim(i + 1, r2, h);
+      if (r2 > 0) this.quad(b0, t0, t1, b1, col, e); else this.tri(b0, top, b1, col, e);
+      if (caps && r2 > 0) this.tri(top, t1, t0, col, e);
+      if (caps) this.tri(base, b0, b1, col, e);
     }
     return this;
   }
   /** Low sphere, squashed by sy, smooth-shaded. */
   sphere(x, y, z, r, col, seg = 8, sy = 1, e = 0) {
     const rings = Math.max(3, seg >> 1);
-    const P = (i, j) => { const th = (j / rings) * Math.PI, ph = (i / seg) * Math.PI * 2; return [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)]; };
+    const P = (i, j) => { const th = (j / rings) * Math.PI, ph = (i / seg) * TAU; return [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)]; };
     for (let j = 0; j < rings; j++) for (let i = 0; i < seg; i++) {
       const n = [P(i, j), P(i + 1, j), P(i + 1, j + 1), P(i, j + 1)];
       const p = n.map((q) => [x + q[0] * r, y + q[1] * r * sy, z + q[2] * r]);
@@ -60,50 +62,45 @@ export class MeshBuilder {
     }
     return this;
   }
-  /** A profile [[r, y], …] turned about a vertical axis; sx/sz make it oval, folds/fold ripple it like cloth. */
-  lathe(x, y, z, prof, seg, col, { sx = 1, sz = 1, folds = 0, fold = 0, e = 0 } = {}) {
+  /** A profile [[radius, y], …] (bottom to top) turned about a vertical axis; sx/sz make it oval, folds/fold ripple it. */
+  lathe(x, y, z, prof, seg, col, { sx = 1, sz = 1, folds = 0, fold = 0 } = {}) {
+    const m = prof.length - 1;
     const ring = (k, i) => {
-      const a = (i / seg) * Math.PI * 2, r = prof[k][0] * (1 + fold * Math.sin(a * folds) * (k / (prof.length - 1)));
+      const a = (i / seg) * TAU, r = prof[k][0] * (1 + fold * Math.sin(a * folds) * (k / m));
       return [x + Math.cos(a) * r * sx, y + prof[k][1], z + Math.sin(a) * r * sz];
     };
     const nrm = (k, i) => {
-      const a = (i / seg) * Math.PI * 2, k0 = Math.max(0, k - 1), k1 = Math.min(prof.length - 1, k + 1);
+      const a = (i / seg) * TAU, k0 = Math.max(0, k - 1), k1 = Math.min(m, k + 1);
       const dr = prof[k1][0] - prof[k0][0], dy = prof[k1][1] - prof[k0][1] || 1e-3, l = Math.hypot(dr, dy);
       return [Math.cos(a) * dy / l / sx, -dr / l, Math.sin(a) * dy / l / sz];
     };
-    for (let k = 0; k < prof.length - 1; k++) for (let i = 0; i < seg; i++) {
-      const p = [ring(k, i), ring(k, i + 1), ring(k + 1, i + 1), ring(k + 1, i)], n = [nrm(k, i), nrm(k, i + 1), nrm(k + 1, i + 1), nrm(k + 1, i)];
-      this.triN(p[0], p[2], p[1], n[0], n[2], n[1], col, e); this.triN(p[0], p[3], p[2], n[0], n[3], n[2], col, e);
+    for (let k = 0; k < m; k++) for (let i = 0; i < seg; i++) {
+      const q = [[k, i], [k, i + 1], [k + 1, i + 1], [k + 1, i]], p = q.map((c) => ring(...c)), n = q.map((c) => nrm(...c));
+      this.triN(p[0], p[2], p[1], n[0], n[2], n[1], col).triN(p[0], p[3], p[2], n[0], n[3], n[2], col);
     }
-    const top = prof[prof.length - 1], bot = prof[0];
-    if (top[0] > 0) this.cyl(x, y + top[1], z, top[0] * sx * 0.999, 0, 0.001, seg, col, e, false);
-    if (bot[0] > 0) for (let i = 0; i < seg; i++) this.tri([x, y + bot[1], z], ring(0, i + 1), ring(0, i), col, e);
+    const top = prof[m], bot = prof[0];
+    if (top[0] > 0) this.cyl(x, y + top[1], z, top[0] * sx * 0.999, 0, 0.001, seg, col, 0, false);
+    if (bot[0] > 0) for (let i = 0; i < seg; i++) this.tri([x, y + bot[1], z], ring(0, i + 1), ring(0, i), col);
     return this;
   }
-  /** A tapered rounded limb from point a (radius r1) to point b (r2), with ball ends: legs, necks, arms. */
-  limb(a, b, r1, r2, col, seg = 7, e = 0) {
-    const d = [b[0] - a[0], b[1] - a[1], b[2] - a[2]], L = Math.hypot(...d), u = d.map((v) => v / L);
-    const t = Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0];
-    const cr = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
-    let v = cr(u, t); const lv = Math.hypot(...v); v = v.map((c) => c / lv); const w = cr(u, v);
-    const P = (s, ang, r) => { const c = Math.cos(ang) * r, sn = Math.sin(ang) * r; return [a[0] + d[0] * s + v[0] * c + w[0] * sn, a[1] + d[1] * s + v[1] * c + w[1] * sn, a[2] + d[2] * s + v[2] * c + w[2] * sn]; };
-    const N = (ang) => [v[0] * Math.cos(ang) + w[0] * Math.sin(ang), v[1] * Math.cos(ang) + w[1] * Math.sin(ang), v[2] * Math.cos(ang) + w[2] * Math.sin(ang)];
+  /** A tapered rounded limb from point a (radius r1) to point b (r2), with ball ends. */
+  limb(a, b, r1, r2, col, seg = 7) {
+    const d = sub(b, a), L = Math.hypot(...d), u = d.map((q) => q / L);
+    let v = cross(u, Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]); const lv = Math.hypot(...v); v = v.map((q) => q / lv); const w = cross(u, v);
+    const P = (s, ang, r) => { const c = Math.cos(ang) * r, sn = Math.sin(ang) * r; return [0, 1, 2].map((k) => a[k] + d[k] * s + v[k] * c + w[k] * sn); };
+    const N = (ang) => [0, 1, 2].map((k) => v[k] * Math.cos(ang) + w[k] * Math.sin(ang));
     for (let i = 0; i < seg; i++) {
-      const a0 = (i / seg) * Math.PI * 2, a1 = ((i + 1) / seg) * Math.PI * 2;
-      this.triN(P(0, a0, r1), P(1, a0, r2), P(1, a1, r2), N(a0), N(a0), N(a1), col, e);
-      this.triN(P(0, a0, r1), P(1, a1, r2), P(0, a1, r1), N(a0), N(a1), N(a1), col, e);
+      const a0 = (i / seg) * TAU, a1 = ((i + 1) / seg) * TAU;
+      this.triN(P(0, a0, r1), P(1, a0, r2), P(1, a1, r2), N(a0), N(a0), N(a1), col).triN(P(0, a0, r1), P(1, a1, r2), P(0, a1, r1), N(a0), N(a1), N(a1), col);
     }
-    this.sphere(a[0], a[1], a[2], r1, col, Math.max(5, seg - 1)); this.sphere(b[0], b[1], b[2], r2, col, Math.max(5, seg - 1));
-    return this;
+    const rs = Math.max(5, seg - 1);
+    return this.sphere(...a, r1, col, rs).sphere(...b, r2, col, rs);
   }
   /** Gable roof over a w·d footprint whose eaves sit at y, ridge h above, along local x. */
   roof(x, y, z, w, d, h, col, ry = 0, over = 0.4) {
-    const c = Math.cos(ry), s = Math.sin(ry), hx = w / 2 + over, hz = d / 2 + over;
-    const P = (px, py, pz) => [x + c * px + s * pz, y + py, z - s * px + c * pz];
-    const a = P(-hx, 0, -hz), b = P(hx, 0, -hz), cc = P(hx, 0, hz), dd = P(-hx, 0, hz), r0 = P(-hx, h, 0), r1 = P(hx, h, 0);
-    this.quad(a, r0, r1, b, col); this.quad(cc, r1, r0, dd, col);
-    this.tri(dd, r0, a, col.map((v) => v * 0.85)); this.tri(b, r1, cc, col.map((v) => v * 0.85));
-    return this;
+    const hx = w / 2 + over, hz = d / 2 + over, P = turn(x, y, z, ry), end = col.map((q) => q * 0.85);
+    const a = P(-hx, 0, -hz), b = P(hx, 0, -hz), c = P(hx, 0, hz), dd = P(-hx, 0, hz), r0 = P(-hx, h, 0), r1 = P(hx, h, 0);
+    return this.quad(a, r0, r1, b, col).quad(c, r1, r0, dd, col).tri(dd, r0, a, end).tri(b, r1, c, end);
   }
   data() { return new Float32Array(this.v); }
 }

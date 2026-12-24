@@ -1,134 +1,133 @@
-// Models for the 14 kinds of place, plus cairns, road lamps, bridges, market stalls and curio glints.
-// Each builder returns mesh data, glow points (windows, flames) and how tall it stands.
-import { MeshBuilder } from './meshBuilder.js';
+// Models for the 14 kinds of place, fords, cairns, lamps, bridges, stalls and curios: mesh, glow points, height.
+import { MeshBuilder, corners, turn } from './meshBuilder.js';
 import { makeRng } from '../core/noise.js';
 
 const STONE = [0.62, 0.61, 0.58], DARKSTONE = [0.42, 0.41, 0.4], WOOD = [0.45, 0.32, 0.2], THATCH = [0.72, 0.6, 0.36];
-const WHITE = [0.9, 0.88, 0.82], WINDOW = [1.0, 0.78, 0.4], RED = [0.66, 0.22, 0.16];
+const WHITE = [0.9, 0.88, 0.82], WINDOW = [1.0, 0.78, 0.4], RED = [0.66, 0.22, 0.16], FIRE = [1, 0.6, 0.2], BRAZIER = [0.3, 0.25, 0.2];
 const WALLS = { commons: [0.9, 0.86, 0.76], fen: [0.72, 0.64, 0.5], downs: [0.94, 0.93, 0.88], bracken: [0.6, 0.52, 0.46], tarns: [0.62, 0.66, 0.7], fells: [0.55, 0.55, 0.56] };
 const ROOFS = { commons: THATCH, fen: [0.6, 0.52, 0.32], downs: [0.55, 0.3, 0.22], bracken: [0.36, 0.3, 0.3], tarns: [0.3, 0.34, 0.4], fells: [0.32, 0.33, 0.36] };
+const lit = (x, y, z, r) => [x, y, z, 1, 0.75, 0.4, r];
 
 function house(b, glow, x, z, ry, w, d, h, wall, roof, rng) {
-  b.box(x, -0.5, z, w, h + 0.5, d, wall, 0, ry);
-  b.roof(x, h, z, w, d, h * 0.75, roof, ry);
-  const c = Math.cos(ry), s = Math.sin(ry);
-  const P = (lx, lz) => [x + c * lx + s * lz, z - s * lx + c * lz];
-  const [dx, dz] = P(0, d / 2 + 0.03); b.box(dx, 0, dz, 0.9, 1.8, 0.08, WOOD, 0, ry);
+  const P = turn(x, 0, z, ry);
+  b.box(x, -0.5, z, w, h + 0.5, d, wall, 0, ry).roof(x, h, z, w, d, h * 0.75, roof, ry);
+  b.box(...P(0, 0, d / 2 + 0.03), 0.9, 1.8, 0.08, WOOD, 0, ry);
   for (const lx of [-w / 3, w / 3]) {
-    const [wx, wz] = P(lx, d / 2 + 0.04); b.box(wx, 1.2, wz, 0.7, 0.7, 0.08, WINDOW, 1, ry);
-    if (rng() < 0.8) glow.push([wx, 1.55, wz, 1, 0.75, 0.4, 2.2]);
+    const [wx, , wz] = P(lx, 0, d / 2 + 0.04); b.box(wx, 1.2, wz, 0.7, 0.7, 0.08, WINDOW, 1, ry);
+    if (rng() < 0.8) glow.push(lit(wx, 1.55, wz, 2.2));
   }
-  const [cx, cz] = P(w * 0.3, 0); b.box(cx, h, cz, 0.6, h * 0.75 + 1.1, 0.6, DARKSTONE, 0, ry);
+  b.box(...P(w * 0.3, h, 0), 0.6, h * 0.75 + 1.1, 0.6, DARKSTONE, 0, ry);
 }
 
 const BUILDERS = {
   village(b, glow, p, level) {
-    const rng = makeRng(p.x * 7 + p.z), wall = WALLS[p.region], roof = ROOFS[p.region];
-    const n = 6 + Math.min(6, level * 2);
+    const rng = makeRng(p.x * 7 + p.z), wall = WALLS[p.region], roof = ROOFS[p.region], n = 6 + Math.min(6, level * 2);
     for (let i = 0; i < n; i++) {
       const a = (i / n) * Math.PI * 2 + rng() * 0.3, r = 24 + rng() * 22 + (i >= 6 ? 14 : 0);
       house(b, glow, Math.cos(a) * r, Math.sin(a) * r, -a + Math.PI / 2, 6 + rng() * 3, 4.5 + rng() * 1.5, 3 + rng() * 1.4, wall, roof, rng);
     }
-    // the moot hall with its bell turret: the village's mark on the skyline
-    b.box(0, -0.5, -8, 9, 6.5, 7, wall); b.roof(0, 6, -8, 9, 7, 4, roof);
-    b.box(0, 9.5, -8, 2.2, 4.5, 2.2, WOOD); b.cyl(0, 14, -8, 1.7, 0, 3.2, 4, roof);
+    // the moot hall with its bell turret, and the well
+    b.box(0, -0.5, -8, 9, 6.5, 7, wall).roof(0, 6, -8, 9, 7, 4, roof).box(0, 9.5, -8, 2.2, 4.5, 2.2, WOOD).cyl(0, 14, -8, 1.7, 0, 3.2, 4, roof);
     b.box(0, 11, -6.85, 0.9, 0.9, 0.1, WINDOW, 1); glow.push([0, 11.4, -6.7, 1, 0.8, 0.4, 3]);
-    b.cyl(9, 0, 6, 1.2, 1.2, 0.8, 10, STONE); b.box(9, 0.8, 6, 0.15, 2, 0.15, WOOD); b.roof(9, 2.6, 6, 2.2, 1.6, 0.8, roof);
+    b.cyl(9, 0, 6, 1.2, 1.2, 0.8, 10, STONE).box(9, 0.8, 6, 0.15, 2, 0.15, WOOD).roof(9, 2.6, 6, 2.2, 1.6, 0.8, roof);
     return 18;
   },
   greattree(b) {
     b.cyl(0, -0.5, 0, 2.6, 1.6, 9, 9, [0.38, 0.28, 0.2]);
     for (let i = 0; i < 5; i++) { const a = i * 1.26; b.at(Math.cos(a) * 1.5, 7, Math.sin(a) * 1.5, -a, 1, 0.8).box(0, 0, 0, 0.8, 6, 0.8, [0.36, 0.27, 0.19]).at(); }
-    const leaf = [[0, 15, 0, 9], [5, 12, 3, 6], [-5, 13, -2, 6.5], [2, 13, -5, 6], [-3, 11, 5, 5.5], [0, 19, 1, 6]];
-    leaf.forEach(([x, y, z, r], i) => b.sphere(x, y, z, r, i % 2 ? [0.3, 0.46, 0.2] : [0.26, 0.4, 0.18], 9, 0.8));
+    [[0, 15, 0, 9], [5, 12, 3, 6], [-5, 13, -2, 6.5], [2, 13, -5, 6], [-3, 11, 5, 5.5], [0, 19, 1, 6]]
+      .forEach(([x, y, z, r], i) => b.sphere(x, y, z, r, i % 2 ? [0.3, 0.46, 0.2] : [0.26, 0.4, 0.18], 9, 0.8));
     return 24;
   },
   windmill(b, glow) {
-    b.cyl(0, -0.5, 0, 4.2, 2.8, 13, 10, WHITE); b.cyl(0, 12.5, 0, 3.2, 0.2, 4.5, 10, [0.35, 0.32, 0.3]);
-    b.box(0, 0, 4.05, 1.3, 2.4, 0.2, WOOD); b.box(0, 7, 3.6, 0.9, 1, 0.2, WINDOW, 1); glow.push([0, 7.5, 3.8, 1, 0.75, 0.4, 2.2]);
-    b.box(0, 12.6, 2.9, 0.8, 0.8, 1.6, WOOD);
+    b.cyl(0, -0.5, 0, 4.2, 2.8, 13, 10, WHITE).cyl(0, 12.5, 0, 3.2, 0.2, 4.5, 10, [0.35, 0.32, 0.3]);
+    b.box(0, 0, 4.05, 1.3, 2.4, 0.2, WOOD).box(0, 7, 3.6, 0.9, 1, 0.2, WINDOW, 1).box(0, 12.6, 2.9, 0.8, 0.8, 1.6, WOOD);
+    glow.push(lit(0, 7.5, 3.8, 2.2));
     return 26;
   },
   stones(b) {
     const rng = makeRng(42);
     for (let i = 0; i < 11; i++) { const a = (i / 11) * Math.PI * 2, h = 3 + rng() * 2.5; b.box(Math.cos(a) * 11, -0.6, Math.sin(a) * 11, 1.4 + rng() * 0.6, h, 0.9, i % 3 ? STONE : DARKSTONE, 0, -a + rng() * 0.3); }
-    b.box(-1.6, -0.6, 0, 1.2, 5.6, 1.2, STONE); b.box(1.6, -0.6, 0, 1.2, 5.6, 1.2, STONE); b.box(0, 5, 0, 4.8, 1.1, 1.4, DARKSTONE);
+    for (const x of [-1.6, 1.6]) b.box(x, -0.6, 0, 1.2, 5.6, 1.2, STONE);
+    b.box(0, 5, 0, 4.8, 1.1, 1.4, DARKSTONE);
     return 7;
   },
   arch(b) {
-    b.box(-5, -1, 0, 3.4, 13, 4, [0.55, 0.5, 0.46]); b.box(5, -1, 0, 3.6, 12, 4.4, [0.52, 0.48, 0.44]);
-    b.box(0, 10.5, 0, 14, 3.5, 4.6, [0.58, 0.53, 0.48]); b.sphere(-5.5, 12, 0.3, 2.5, [0.55, 0.5, 0.46], 6, 0.8);
-    b.box(6, -1, 3, 4, 4, 3, [0.5, 0.46, 0.42], 0, 0.5);
+    b.box(-5, -1, 0, 3.4, 13, 4, [0.55, 0.5, 0.46]).box(5, -1, 0, 3.6, 12, 4.4, [0.52, 0.48, 0.44]);
+    b.box(0, 10.5, 0, 14, 3.5, 4.6, [0.58, 0.53, 0.48]).sphere(-5.5, 12, 0.3, 2.5, [0.55, 0.5, 0.46], 6, 0.8).box(6, -1, 3, 4, 4, 3, [0.5, 0.46, 0.42], 0, 0.5);
     return 15;
   },
   belltower(b, glow) {
     b.box(0, -3, 0, 5, 18, 5, [0.5, 0.48, 0.44], 0, 0.12); b.box(0, 15, 0, 6, 1, 6, DARKSTONE, 0, 0.12);
-    b.box(-2.5, 16, -2.5, 0.8, 4, 0.8, DARKSTONE); b.box(2.5, 16, -2.5, 0.8, 4, 0.8, DARKSTONE); b.box(-2.5, 16, 2.5, 0.8, 4, 0.8, DARKSTONE); b.box(2.5, 16, 2.5, 0.8, 4, 0.8, DARKSTONE);
-    b.cyl(0, 17, 0, 1.3, 0.6, 2, 10, [0.55, 0.45, 0.2]); b.cyl(0, 20, 0, 4.4, 0, 3.6, 4, [0.3, 0.32, 0.34]);
+    for (const [x, z] of corners(2.5, 2.5)) b.box(x, 16, z, 0.8, 4, 0.8, DARKSTONE);
+    b.cyl(0, 17, 0, 1.3, 0.6, 2, 10, [0.55, 0.45, 0.2]).cyl(0, 20, 0, 4.4, 0, 3.6, 4, [0.3, 0.32, 0.34]);
     glow.push([0, 18, 0, 0.9, 0.7, 0.3, 2]);
     return 24;
   },
   beacon(b, glow) {
-    b.cyl(0, -0.5, 0, 0.5, 0.35, 12, 6, WOOD); b.cyl(0, 11.5, 0, 1.3, 1.7, 1.4, 8, [0.3, 0.25, 0.2]);
-    b.cyl(0, 12.9, 0, 1.2, 0, 1.8, 7, [1, 0.6, 0.2], 1.6); glow.push([0, 13.6, 0, 1, 0.55, 0.2, 9]);
+    b.cyl(0, -0.5, 0, 0.5, 0.35, 12, 6, WOOD).cyl(0, 11.5, 0, 1.3, 1.7, 1.4, 8, BRAZIER).cyl(0, 12.9, 0, 1.2, 0, 1.8, 7, FIRE, 1.6);
+    glow.push([0, 13.6, 0, 1, 0.55, 0.2, 9]);
     for (let i = 0; i < 3; i++) { const a = i * 2.1; b.at(Math.cos(a) * 1.8, 0, Math.sin(a) * 1.8, -a, 1, 0.25).box(0, 0, 0, 0.25, 7, 0.25, WOOD).at(); }
     return 15;
   },
   stilthut(b, glow) {
-    for (const [x, z] of [[-3, -2.5], [3, -2.5], [-3, 2.5], [3, 2.5]]) b.box(x, -1.5, z, 0.4, 5, 0.4, WOOD);
-    b.box(0, 3.2, 0, 7.5, 0.3, 6.5, WOOD); b.box(0, 3.5, 0, 6, 3.4, 5, [0.6, 0.55, 0.42]); b.roof(0, 6.9, 0, 6, 5, 3, [0.55, 0.5, 0.3]);
-    b.box(0, 4.8, 2.53, 0.8, 0.8, 0.1, WINDOW, 1); glow.push([0, 5.2, 2.7, 1, 0.75, 0.4, 2]);
+    for (const [x, z] of corners(3, 2.5)) b.box(x, -1.5, z, 0.4, 5, 0.4, WOOD);
+    b.box(0, 3.2, 0, 7.5, 0.3, 6.5, WOOD).box(0, 3.5, 0, 6, 3.4, 5, [0.6, 0.55, 0.42]).roof(0, 6.9, 0, 6, 5, 3, [0.55, 0.5, 0.3]);
+    b.box(0, 4.8, 2.53, 0.8, 0.8, 0.1, WINDOW, 1); glow.push(lit(0, 5.2, 2.7, 2));
     b.at(4, 1.6, 0, 0, 1, -0.8).box(0, 0, 0, 1, 4, 0.12, WOOD).at();
     return 11;
   },
   obelisk(b, glow) {
-    b.box(0, -0.5, 0, 5, 1.5, 5, DARKSTONE); b.box(0, 1, 0, 3.2, 1, 3.2, STONE);
-    b.cyl(0, 2, 0, 1.5, 0.7, 17, 4, [0.7, 0.7, 0.72]); b.cyl(0, 19, 0, 0.7, 0, 2, 4, [0.85, 0.82, 0.6], 0.6);
+    b.box(0, -0.5, 0, 5, 1.5, 5, DARKSTONE).box(0, 1, 0, 3.2, 1, 3.2, STONE);
+    b.cyl(0, 2, 0, 1.5, 0.7, 17, 4, [0.7, 0.7, 0.72]).cyl(0, 19, 0, 0.7, 0, 2, 4, [0.85, 0.82, 0.6], 0.6);
     glow.push([0, 19.5, 0, 0.8, 0.9, 1, 3]);
     return 21;
   },
   barrow(b) {
-    b.sphere(0, -3, 0, 14, [0.42, 0.56, 0.3], 12, 0.42); b.at(0, 0, 0, 0, 1, 0).sphere(-10, -2, 0, 10, [0.44, 0.58, 0.31], 10, 0.45).at();
-    b.box(0, -0.5, 13, 3.6, 3, 1, DARKSTONE); b.box(-1.5, -0.5, 13.2, 0.8, 3.2, 1.2, STONE); b.box(1.5, -0.5, 13.2, 0.8, 3.2, 1.2, STONE); b.box(0, 2.7, 13.2, 4.2, 0.8, 1.3, STONE);
+    b.sphere(0, -3, 0, 14, [0.42, 0.56, 0.3], 12, 0.42).sphere(-10, -2, 0, 10, [0.44, 0.58, 0.31], 10, 0.45);
+    b.box(0, -0.5, 13, 3.6, 3, 1, DARKSTONE);
+    for (const x of [-1.5, 1.5]) b.box(x, -0.5, 13.2, 0.8, 3.2, 1.2, STONE);
+    b.box(0, 2.7, 13.2, 4.2, 0.8, 1.3, STONE);
     return 7;
   },
   tower(b, glow) {
     b.cyl(0, -0.5, 0, 4, 3.6, 19, 10, [0.56, 0.54, 0.5]);
     for (let i = 0; i < 8; i++) { const a = (i / 8) * Math.PI * 2; if (i % 3 !== 1) b.box(Math.cos(a) * 3.4, 18.5, Math.sin(a) * 3.4, 1.4, 1.6 + (i % 2), 1, [0.52, 0.5, 0.46], 0, -a); }
-    b.box(0, 0, 3.8, 1.4, 2.6, 0.4, WOOD); b.box(0, 12, 3.65, 0.7, 1.2, 0.2, WINDOW, 1); glow.push([0, 12.6, 3.9, 1, 0.75, 0.4, 2.5]);
+    b.box(0, 0, 3.8, 1.4, 2.6, 0.4, WOOD).box(0, 12, 3.65, 0.7, 1.2, 0.2, WINDOW, 1); glow.push(lit(0, 12.6, 3.9, 2.5));
     b.box(4.8, -0.5, -2, 3, 6, 2.5, [0.5, 0.48, 0.44], 0, 0.4);
     return 21;
   },
   shrine(b, glow) {
-    b.box(0, -0.5, 0, 6, 1, 6, STONE); b.box(0, 0.5, 0, 4, 4.5, 4, WHITE); b.cyl(0, 5, 0, 3.4, 0, 4.2, 8, [0.3, 0.45, 0.5]);
-    b.cyl(0, 9.1, 0, 0.18, 0.18, 2.4, 4, [0.8, 0.7, 0.3]); b.box(-0.8, 10.6, 0, 1.6, 0.18, 0.18, [0.8, 0.7, 0.3]);
-    b.box(0, 0.5, 2.02, 1.4, 2.6, 0.1, [0.28, 0.2, 0.12]); b.box(0, 3.4, 2.02, 0.6, 0.6, 0.1, WINDOW, 1.2);
-    for (let i = 0; i < 6; i++) { const a = i * 1.05; b.cyl(Math.cos(a) * 5, 0, Math.sin(a) * 5, 0.2, 0.2, 1.2, 5, [0.95, 0.85, 0.5], 1); glow.push([Math.cos(a) * 5, 1.4, Math.sin(a) * 5, 1, 0.8, 0.4, 1.2]); }
+    const gold = [0.8, 0.7, 0.3];
+    b.box(0, -0.5, 0, 6, 1, 6, STONE).box(0, 0.5, 0, 4, 4.5, 4, WHITE).cyl(0, 5, 0, 3.4, 0, 4.2, 8, [0.3, 0.45, 0.5]);
+    b.cyl(0, 9.1, 0, 0.18, 0.18, 2.4, 4, gold).box(-0.8, 10.6, 0, 1.6, 0.18, 0.18, gold);
+    b.box(0, 0.5, 2.02, 1.4, 2.6, 0.1, [0.28, 0.2, 0.12]).box(0, 3.4, 2.02, 0.6, 0.6, 0.1, WINDOW, 1.2);
+    for (let i = 0; i < 6; i++) { const x = Math.cos(i * 1.05) * 5, z = Math.sin(i * 1.05) * 5; b.cyl(x, 0, z, 0.2, 0.2, 1.2, 5, [0.95, 0.85, 0.5], 1); glow.push([x, 1.4, z, 1, 0.8, 0.4, 1.2]); }
     return 12;
   },
   lighthouse(b, glow) {
     b.cyl(0, -0.5, 0, 4, 4.5, 2, 10, DARKSTONE);
     for (let i = 0; i < 5; i++) b.cyl(0, 1.5 + i * 3.6, 0, 3.3 - i * 0.3, 3.0 - i * 0.3, 3.6, 12, i % 2 ? RED : WHITE, 0, false);
-    b.cyl(0, 19.5, 0, 2.6, 2.6, 0.5, 12, DARKSTONE); b.cyl(0, 20, 0, 1.6, 1.6, 2.4, 8, [1, 0.85, 0.5], 1.8); b.cyl(0, 22.4, 0, 2.2, 0, 2, 8, RED);
+    b.cyl(0, 19.5, 0, 2.6, 2.6, 0.5, 12, DARKSTONE).cyl(0, 20, 0, 1.6, 1.6, 2.4, 8, [1, 0.85, 0.5], 1.8).cyl(0, 22.4, 0, 2.2, 0, 2, 8, RED);
     glow.push([0, 21.2, 0, 1, 0.85, 0.5, 12]);
     return 25;
   },
   summit(b, glow) {
     const rng = makeRng(5);
-    for (let i = 0; i < 26; i++) { const t = i / 26, r = 5 * (1 - t) + 0.6; const a = i * 2.4; b.sphere(Math.cos(a) * r * 0.6, t * 9, Math.sin(a) * r * 0.6, 1.6 * (1 - t * 0.6), rng() < 0.5 ? STONE : DARKSTONE, 6, 0.7); }
-    b.cyl(0, 9, 0, 0.3, 0.25, 7, 6, WOOD); b.cyl(0, 15.5, 0, 1.4, 1.8, 1.2, 8, [0.3, 0.25, 0.2]); b.cyl(0, 16.7, 0, 1.3, 0, 2.2, 7, [1, 0.6, 0.2], 1.6);
+    for (let i = 0; i < 26; i++) { const t = i / 26, r = 5 * (1 - t) + 0.6, a = i * 2.4; b.sphere(Math.cos(a) * r * 0.6, t * 9, Math.sin(a) * r * 0.6, 1.6 * (1 - t * 0.6), rng() < 0.5 ? STONE : DARKSTONE, 6, 0.7); }
+    b.cyl(0, 9, 0, 0.3, 0.25, 7, 6, WOOD).cyl(0, 15.5, 0, 1.4, 1.8, 1.2, 8, BRAZIER).cyl(0, 16.7, 0, 1.3, 0, 2.2, 7, FIRE, 1.6);
     glow.push([0, 17.5, 0, 1, 0.55, 0.2, 12]);
     return 19;
   },
 };
 
-/** Fords in world coordinates: stepping stones across the stream and a striped depth post on each bank. */
+/** Every ford in world coordinates: stepping stones across the stream and a striped depth post on each bank. */
 export function buildFords(fords, terrain, geo) {
   const b = new MeshBuilder();
   for (const f of fords) {
     const { ax, az, half } = geo(f), wl = terrain.waterLevelAt(f.x, f.z);
     for (let t = -half + 2; t <= half - 2; t += 1.7) {
-      const x = f.x + ax * t + (Math.sin(t * 3.1) * 0.4), z = f.z + az * t + Math.cos(t * 2.3) * 0.4;
+      const x = f.x + ax * t + Math.sin(t * 3.1) * 0.4, z = f.z + az * t + Math.cos(t * 2.3) * 0.4;
       b.sphere(x, Math.max(terrain.heightAt(x, z), wl - 0.12), z, 0.55 + Math.abs(Math.sin(t * 7)) * 0.2, STONE, 7, 0.35);
     }
     for (const sd of [-1, 1]) {
@@ -140,7 +139,7 @@ export function buildFords(fords, terrain, geo) {
   return b.data();
 }
 
-/** How much each landmark kind is enlarged, so its silhouette reads from across the upland and pulls you on. */
+/** How much each landmark kind is enlarged, so it reads from across the upland. */
 export const LANDMARK_SCALE = { village: 1, greattree: 1.9, windmill: 2, stones: 1.6, arch: 2.2, belltower: 2, beacon: 1.8, stilthut: 1.6,
   obelisk: 2, barrow: 1.4, tower: 2.3, shrine: 1.8, lighthouse: 2.3, summit: 2 };
 
@@ -161,28 +160,29 @@ export function buildCairn(n) {
 }
 
 export function buildLamp() {
-  const b = new MeshBuilder();
-  const iron = [0.2, 0.18, 0.17];
-  b.cyl(0, -0.3, 0, 0.09, 0.06, 3.3, 6, [0.36, 0.27, 0.18]); b.cyl(0, -0.3, 0, 0.2, 0.12, 0.5, 6, [0.5, 0.5, 0.48]);
-  b.box(0.3, 2.95, 0, 0.66, 0.05, 0.05, iron); b.box(0.6, 2.62, 0, 0.02, 0.33, 0.02, iron);
-  b.cyl(0.6, 2.2, 0, 0.13, 0.15, 0.36, 6, [1, 0.82, 0.48], 1.7); b.cyl(0.6, 2.56, 0, 0.2, 0, 0.14, 6, iron); b.cyl(0.6, 2.14, 0, 0.11, 0.11, 0.06, 6, iron);
+  const b = new MeshBuilder(), iron = [0.2, 0.18, 0.17];
+  b.cyl(0, -0.3, 0, 0.09, 0.06, 3.3, 6, [0.36, 0.27, 0.18]).cyl(0, -0.3, 0, 0.2, 0.12, 0.5, 6, [0.5, 0.5, 0.48]);
+  b.box(0.3, 2.95, 0, 0.66, 0.05, 0.05, iron).box(0.6, 2.62, 0, 0.02, 0.33, 0.02, iron);
+  b.cyl(0.6, 2.2, 0, 0.13, 0.15, 0.36, 6, [1, 0.82, 0.48], 1.7).cyl(0.6, 2.56, 0, 0.2, 0, 0.14, 6, iron).cyl(0.6, 2.14, 0, 0.11, 0.11, 0.06, 6, iron);
   return b.data();
 }
 
-/** A stone bridge from bank (z=-half, ya) to bank (z=half, yb), arched by `rise`; scaffold until progress 1. */
+/** A stone bridge along local z from bank (z = -half, height ya) to bank (z = half, yb), arched by `rise`.
+ *  Below progress 1 only the built deck segments, the arch ring and a scaffold stand. */
 export function buildBridge(half, progress, ya, yb, rise) {
-  const b = new MeshBuilder(), seg = 16, done = Math.floor(seg * Math.min(1, progress));
+  const b = new MeshBuilder(), seg = 16, done = Math.floor(seg * Math.min(1, progress)), span = 2 * half + 6, lo = Math.min(ya, yb);
   const y = (z) => { const t = z / half; return ya + (yb - ya) * (t + 1) / 2 + rise * (1 - t * t); };
   for (let i = 0; i < seg; i++) {
-    const z0 = -half - 3 + ((2 * half + 6) * i) / seg, z1 = z0 + (2 * half + 6) / seg, zm = (z0 + z1) / 2, l = z1 - z0;
-    const tilt = Math.atan2(y(z1) - y(z0), l), ym = y(zm);
-    if (i < done || progress >= 1) {
-      b.at(0, ym, zm, 0, 1, -tilt).box(0, -0.45, 0, 7.6, 0.55, l + 0.12, STONE).box(-3.7, 0.05, 0, 0.4, 0.75, l + 0.12, DARKSTONE).box(3.7, 0.05, 0, 0.4, 0.75, l + 0.12, DARKSTONE).at();
-    } else b.at(0, ym, zm, 0, 1, -tilt).box(-3, -0.4, 0, 0.3, 0.3, l, WOOD).box(3, -0.4, 0, 0.3, 0.3, l, WOOD).at();
+    const z0 = -half - 3 + (span * i) / seg, z1 = z0 + span / seg, zm = (z0 + z1) / 2, l = z1 - z0;
+    b.at(0, y(zm), zm, 0, 1, -Math.atan2(y(z1) - y(z0), l));
+    if (i < done) { b.box(0, -0.45, 0, 7.6, 0.55, l + 0.12, STONE); for (const x of [-3.7, 3.7]) b.box(x, 0.05, 0, 0.4, 0.75, l + 0.12, DARKSTONE); }
+    else for (const x of [-3, 3]) b.box(x, -0.4, 0, 0.3, 0.3, l, WOOD);
+    b.at();
   }
+  // the arch ring under the span and two cutwaters standing in the stream
   for (let i = 0; i <= 10; i++) { const z = -half * 0.8 + (1.6 * half * i) / 10; b.box(0, y(z) - 2.2, z, 7.2, 1.6, 1.6 * half / 10 + 0.1, DARKSTONE); }
-  for (const z of [-half * 0.45, half * 0.45]) b.box(0, Math.min(ya, yb) - 5, z, 6.4, y(z) - Math.min(ya, yb) + 3.2, 2.4, DARKSTONE);
-  if (progress < 1) for (const z of [-half * 0.6, 0, half * 0.6]) b.box(4.4, y(z) - 6, z, 0.25, 7, 0.25, WOOD).box(-4.4, y(z) - 6, z, 0.25, 7, 0.25, WOOD);
+  for (const z of [-half * 0.45, half * 0.45]) b.box(0, lo - 5, z, 6.4, y(z) - lo + 3.2, 2.4, DARKSTONE);
+  if (progress < 1) for (const z of [-half * 0.6, 0, half * 0.6]) for (const x of [4.4, -4.4]) b.box(x, y(z) - 6, z, 0.25, 7, 0.25, WOOD);
   return b.data();
 }
 
@@ -190,17 +190,15 @@ export function buildMarket(region) {
   const b = new MeshBuilder(), rng = makeRng(region.length * 13);
   const awn = [[0.8, 0.25, 0.2], [0.25, 0.45, 0.7], [0.85, 0.7, 0.2], [0.3, 0.6, 0.35]];
   for (let i = 0; i < 4; i++) {
-    const a = 0.4 + i * 0.75, x = Math.cos(a) * 14, z = Math.sin(a) * 14;
+    const a = 0.4 + i * 0.75, x = Math.cos(a) * 14, z = Math.sin(a) * 14, P = turn(x, 0, z, a), f = -a + Math.PI / 2;
     b.box(x, 0, z, 3, 0.9, 1.6, WOOD, 0, -a);
-    for (const [ox, oz] of [[-1.4, -0.7], [1.4, -0.7], [-1.4, 0.7], [1.4, 0.7]]) b.box(x + ox * Math.cos(a) + oz * Math.sin(a), 0, z - ox * Math.sin(a) + oz * Math.cos(a), 0.12, 2.6, 0.12, WOOD);
+    for (const [ox, oz] of corners(1.4, 0.7)) b.box(...P(ox, 0, oz), 0.12, 2.6, 0.12, WOOD);
     b.roof(x, 2.6, z, 3, 1.8, 0.7, awn[i], -a, 0.3);
-    for (let k = 0; k < 3; k++) b.sphere(x + (k - 1) * 0.8 * Math.sin(-a + Math.PI / 2), 1.1, z + (k - 1) * 0.8 * Math.cos(-a + Math.PI / 2), 0.32, [0.6 + rng() * 0.4, 0.4 + rng() * 0.4, 0.2], 6, 0.7);
+    for (let k = 0; k < 3; k++) b.sphere(x + (k - 1) * 0.8 * Math.sin(f), 1.1, z + (k - 1) * 0.8 * Math.cos(f), 0.32, [0.6 + rng() * 0.4, 0.4 + rng() * 0.4, 0.2], 6, 0.7);
   }
   return b.data();
 }
 
 export function buildCurio(color) {
-  const b = new MeshBuilder();
-  b.sphere(0, 0.25, 0, 0.28, color, 6, 0.8, 0.8); b.cyl(0, 0, 0, 0.5, 0.4, 0.1, 6, [0.5, 0.5, 0.45]);
-  return b.data();
+  return new MeshBuilder().sphere(0, 0.25, 0, 0.28, color, 6, 0.8, 0.8).cyl(0, 0, 0, 0.5, 0.4, 0.1, 6, [0.5, 0.5, 0.45]).data();
 }
