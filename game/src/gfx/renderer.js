@@ -40,7 +40,7 @@ export function createRenderer(canvas, g) {
   gl.activeTexture(gl.TEXTURE0);
   R.fields = fieldFurniture();
   R.sky = makeMesh(gl, new Float32Array([-1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0, 0, 0, 0]));
-  R.scatter = Object.keys(si).map((k) => { const m = makeMesh(gl, sm[k]); setInstances(gl, m, si[k]); return m; });
+  R.scatter = Object.keys(si).map((k) => { const m = makeMesh(gl, sm[k]); m.all = si[k]; setInstances(gl, m, si[k]); return m; });
   R.scatterCount = Object.values(si).reduce((n, a) => n + a.length / 12, 0);
   // tree shadows (the first five kinds): only within 340 m of the eye
   R.treeShade = Object.keys(si).slice(0, 5).map((k) => ({ m: makeMesh(gl, sm[k]), all: si[k] }));
@@ -168,6 +168,20 @@ export function drawFrame(R, g, cam, w, h) {
   common(P.terrain, { uPool: R.pools || new Float32Array(48) });
   R.stats.tris = drawTerrain(gl, R.terrain, cam.eye, inFrustum);
   common(P.scatter);
+  // only scatter within 1400 m in a cone a little wider than the view is sent, refreshed as the eye moves or turns
+  const yaw = Math.atan2(cam.look[0] - cam.eye[0], cam.look[2] - cam.eye[2]), sa = R.scatterAt, turn = (a) => Math.abs(Math.atan2(Math.sin(a - yaw), Math.cos(a - yaw)));
+  if (!sa || Math.hypot(cam.eye[0] - sa[0], cam.eye[2] - sa[1]) > 25 || turn(sa[2]) > 0.3) {
+    R.scatterAt = [cam.eye[0], cam.eye[2], yaw];
+    const half = Math.atan(Math.tan(cam.fov / 2) * w / h) + 0.4;
+    for (const m of R.scatter) {
+      const a = m.all, out = [];
+      for (let i = 0; i < a.length; i += 12) {
+        const dx = a[i] - cam.eye[0], dz = a[i + 2] - cam.eye[2], d = Math.hypot(dx, dz);
+        if (d < 40 || (d < 1400 && turn(Math.atan2(dx, dz)) < half)) for (let j = i; j < i + 12; j++) out.push(a[j]);
+      }
+      setInstances(gl, m, new Float32Array(out));
+    }
+  }
   for (const m of R.scatter) drawMesh(gl, m);
   // lamps on busy links, through the scatter shader
   const lampKey = links.map((Lk) => Lk.lamps.length).join(',');

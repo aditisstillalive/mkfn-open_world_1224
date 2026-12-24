@@ -45,7 +45,9 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   H.mapClock -= opts.dt || 0.016;
   // once a second, re-ink only what the minimap shows (200 m round the walker)
   if (H.mapClock <= 0) { const c = g.player.x * MAP_RES / 2048, d = g.player.z * MAP_RES / 2048; H.refreshMap(c - 56, d - 56, c + 56, d + 56); H.mapClock = 1; }
-  const p = g.player, task = currentTask(g.tasks, g), st = journeyStats(g);
+  // the journey's tally scans the mist grid, so it is re-read twice a second, not every frame
+  if (!(H.tallyClock > 0)) { H.tally = journeyStats(g); H.tallyClock = 0.5; } H.tallyClock -= opts.dt || 0.016;
+  const p = g.player, task = currentTask(g.tasks, g), st = H.tally;
   const u = Math.max(0.7, Math.min(1.15, h / 860));
   ctx.save(); ctx.scale(u, u); const W = w / u, Hh = h / u;
   if (g.light.rain > 0.05) rain(ctx, W, Hh, g.light.rain, g.time);
