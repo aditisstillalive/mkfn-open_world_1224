@@ -32,7 +32,8 @@ export function makeGame(terrain = makeTerrain()) {
   return g;
 }
 
-export const say = (g, text) => { g.messages.push({ text, t: g.time }); if (g.messages.length > 4) g.messages.shift(); };
+// each message waits its turn: it shows 4 s after the one before (never more than 12 s late)
+export const say = (g, text) => { const last = g.messages.at(-1), t = Math.min(g.time + 12, Math.max(g.time, last ? last.t + 4 : 0)); g.messages.push({ text, t }); if (g.messages.length > 4) g.messages.shift(); };
 
 const builtBridges = (g) => Object.values(g.S.bridges).filter((v) => v >= 1).length;
 
@@ -97,8 +98,9 @@ export function stackStone(g) {
   if (!r) return;
   if (r.stones < CAIRN_STONES) return say(g, `Stone ${r.stones} of ${CAIRN_STONES} on the cairn.`);
   g.lookout = { t: 0 };
-  say(g, `The cairn at ${r.place.name} stands. The mist lifts from its hill for good.`);
+  // with travellers near, the roads line comes first and the mist line waits its turn
   if (g.TR.list.some((tr) => Math.hypot(tr.x - r.place.x, tr.z - r.place.z) < 400)) say(g, 'You walked these roads into being. Now they carry others.');
+  say(g, `The cairn at ${r.place.name} stands. The mist lifts from its hill for good.`);
 }
 
 const WAY = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];

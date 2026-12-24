@@ -8,6 +8,8 @@ import { serialize, restore, packGrid, unpackGrid } from '../game/src/play/save.
 import { linkKey, CAIRN_STONES } from '../game/src/world/settlements.js';
 import { FOLK } from '../game/src/data/folk.js';
 import { lookoutPose, lookoutHolds } from '../game/src/play/camera.js';
+import { spawnOn } from '../game/src/world/travellers.js';
+import { say } from '../game/src/play/game.js';
 
 const base = makeGame();
 const fresh = () => makeGame(base.terrain);
@@ -213,4 +215,18 @@ test('the game speaks at a cairn over walked roads, at a dry ford toward the tas
   Object.assign(g.player, { x: a.x + 200, z: a.z }); g.S.markets.wendlow = true; g.sky.hour = 22; g.tracked = 'curio:commons'; advance(g, idle(), 1 / 60);
   Object.assign(g.player, { x: a.x + 10, z: a.z }); advance(g, idle(), 1 / 60);
   assert.ok(said(g, 'Wendlow trades by lamplight.') && !g.messages.some((m) => /waits/.test(m.text)));
+});
+
+test('carts take a market village\'s road out to a landmark; messages wait their turn', () => {
+  const g = fresh(), a = placeById('wendlow'), b = placeById('kettle');
+  g.wear.trace(a.x, a.z, b.x, b.z, 1.5, 22.5, 255); g.S.visited.kettle = true; rebuildNetwork(g);
+  const key = Object.keys(g.S.links).find((k) => k.includes('wendlow') && k.includes('kettle'));
+  assert.ok(key, 'the walked road is a link');
+  assert.equal(spawnOn(g.TR, g.S, key, { type: 'carter' }), null, 'no cart before the market');
+  g.S.markets.wendlow = true;
+  const tr = spawnOn(g.TR, g.S, key, { type: 'carter', fwd: g.S.links[key].a === 'wendlow' });
+  assert.ok(tr && tr.goods !== 'news', 'a cart once Wendlow trades');
+  // two lines said at once show one after the other
+  g.messages = []; say(g, 'one'); say(g, 'two');
+  assert.equal(g.messages[1].t - g.messages[0].t, 4);
 });

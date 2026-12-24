@@ -67,7 +67,7 @@ const SHOTS = {
   cover: { hour: 17.85, weather: 'fair', frontier: [{ route: [[1226, 1578], [1229, 1565]], passes: 2 }, { route: [[1229, 1565], [1233.6, 1552.3]], passes: 0.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 },
       { route: ['wendlow', [880, 1712], [730, 1740], 'lookout'], passes: 6 }],
     at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.4, 0.6], ponyTurn: 0.9, lastStone: 'kettle', cam: {},
-    onLink: ['kettle|wendlow', 7, [1233.6, 1552.3], [['pedlar', 38, true], ['shepherd', 50, false], ['herbwife', 64, true], ['lamplighter', 80, false]]],
+    onLink: ['kettle|wendlow', 7, [1233.6, 1552.3], [['pedlar', 35, true], ['herbwife', 46, false], ['carter', 64, false], ['shepherd', 80, true]]],
     cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe', 'oldthorn'], track: 'cairn:lookout' },
   // the road you made into lit Wendlow and on to the arch, with a fresh trail of your own leaving it for the grass
   road: { hour: 17.6, weather: 'fair', onLeg: [0, 0.6, true], face: 'hollowarch', pony: [2.6, 2.2], cam: { back: 6.2, up: 2.9, side: -1.3, lookUp: 0.6, fov: 1.0 },

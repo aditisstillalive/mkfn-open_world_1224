@@ -46,8 +46,9 @@ const litFS = (pre, k) => `${FS}${pre}
 void main() {
   vec3 n = normalize(vNor), v = normalize(uCam - vPos);
   vec3 c = light(vCol.rgb, n) + vCol.rgb * vCol.a * (0.25 + 0.85 * uNight);
-  // warm rim, strongest against a low sun
-  c += uSunCol * pow(1.0 - max(dot(n, v), 0.0), 3.0) * (0.12 + 0.9 * max(dot(-v, uSun), 0.0)) * 0.8;
+  // warm rim, strongest against a low sun; figures (uRim) catch it more
+  float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0 + uRim);
+  c += uSunCol * vec3(1.0, 0.82, 0.6) * rim * (0.12 + 0.9 * max(dot(-v, uSun), 0.0)) * (0.8 + uRim * 1.5 * (1.0 - smoothstep(0.15, 0.6, uSun.y)));
   ${fogged(k)}
 }`;
 
@@ -122,7 +123,7 @@ void main() { vec4 wp = uModel * vec4(aPos, 1.0); wp.xyz = drop(wp.xyz); vPos = 
 const POOLS = '  c += pool(vPos, vCol.rgb * vec3(0.42, 0.29, 0.14), 0.8);\n';
 // uShadow > 0 draws the model as its cast shadow
 const SHADE = 'void main() {\n  if (uShadow > 0.0) { o = vec4(0.06, 0.09, 0.2, uShadow * (1.0 - smoothstep(250.0, 800.0, length(vPos - uCam)))); return; }';
-const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow;',
+const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow, uRim;',
   'max(unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * 0.6, 0.92 * mistAlong(vPos)) * (1.0 - uMistOff)')
   .replace('void main() {', SHADE).replace('  c += uSunCol', POOLS + '  c += uSunCol');
 
@@ -140,7 +141,7 @@ void main() {
 }`;
 
 // trees rise out of the mist bank as the land does
-const SCATTER_FS = litFS('\nuniform float uShadow;', 'max(unseen(vPos.xz) * 0.7 * (1.0 - 0.75 * smoothstep(1.0, 12.0, vPos.y - texture(uHeight, vPos.xz / 2048.0).r)), 0.92 * mistAlong(vPos))').replace('void main() {', SHADE);
+const SCATTER_FS = litFS('\nuniform float uShadow; const float uRim = 0.0;', 'max(unseen(vPos.xz) * 0.7 * (1.0 - 0.75 * smoothstep(1.0, 12.0, vPos.y - texture(uHeight, vPos.xz / 2048.0).r)), 0.92 * mistAlong(vPos))').replace('void main() {', SHADE);
 
 // grass near the walker; wear flattens it
 const GRASS_VS = `${COMMON}

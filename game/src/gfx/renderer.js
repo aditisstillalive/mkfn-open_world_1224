@@ -89,15 +89,17 @@ function buildHedges(R, g, only = -1) {
     const b = new MeshBuilder(), kept = [];
     runs.forEach(([x0, z0, x1, z1], i) => {
       if (Math.hypot((x0 + x1) / 2 - v.x, (z0 + z1) / 2 - v.z) > 200) return;
-      const l = Math.hypot(x1 - x0, z1 - z0), n = 2 * Math.ceil(l / 9), ux = (x1 - x0) / l, uz = (z1 - z0) / l, r = hs(i), ry = Math.atan2(ux, uz);
-      // a gap in a third of the runs, a gate in a few, a tree standing in some
-      const gap = r < 0.35 ? 2 * Math.floor(n * (0.1 + hs(i + 0.5) * 0.3)) : -1, at = (t) => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
+      // each run reaches a little past its ends, so neighbouring runs meet at the corners
+      let l = Math.hypot(x1 - x0, z1 - z0); const ux = (x1 - x0) / l, uz = (z1 - z0) / l, r = hs(i), ry = Math.atan2(ux, uz);
+      x0 -= ux * 0.9; z0 -= uz * 0.9; x1 += ux * 0.9; z1 += uz * 0.9; l += 1.8;
+      // a gated gap in one run in eight, a tree standing in some
+      const n = 2 * Math.ceil(l / 9), gap = r < 0.125 ? 2 * Math.floor(n * (0.1 + hs(i + 0.5) * 0.3)) : -1, at = (t) => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
       const on = [...Array(n)].map((_, k) => { const [x, z] = at((k + 0.5) / n);
         return k >> 1 !== gap >> 1 && T.waterDepthAt(x, z) <= 0 && T.slopeAt(x, z) <= 0.3 && !worn(x, z) && kept.push(x, z) > 0; });
-      // joints on a wandering line, swelling into lumps and narrowing between; stretch ends capped
+      // joints on a gently wandering line (true at the corners), softly swelling; every stretch end capped
       const sp = l / n, J = [...Array(n + 1)].map((_, k) => {
-        const w = (hs(i * 7 + k) - 0.5) * 0.6, [ax, az] = at(k / n), x = ax + uz * w, z = az - ux * w, e = k && !on[k - 1] || k < n && !on[k], f = k % 2 && !e ? 1 : 0.6;
-        return [x, T.heightAt(x, z) - 0.3, z, (1.5 + hs(x + z * 3) * 0.8) * f, (0.95 + hs(x * 3 + z) * 0.4) * f];
+        const w = k % n ? (hs(i * 7 + k) - 0.5) * 0.25 : 0, [ax, az] = at(k / n), x = ax + uz * w, z = az - ux * w, e = k && !on[k - 1] || k < n && !on[k], f = e ? 0.8 : 1;
+        return [x, T.heightAt(x, z) - 0.3, z, (1.7 + hs(x + z * 3) * 0.3) * f, (1.05 + hs(x * 3 + z) * 0.2) * f];
       });
       J.forEach((q, k) => q.push(((J[k + 1] || q)[3] - (J[k - 1] || q)[3]) / sp / 2));
       const P = ([x, y, z, h, w], [sx, sy]) => [x + uz * w * sx, y + h * sy, z - ux * w * sx], N = (q, [, , nx, ny]) => [uz * nx - ux * q[5] * ny, ny, -ux * nx - uz * q[5] * ny];
@@ -108,9 +110,9 @@ function buildHedges(R, g, only = -1) {
           const s0 = SEC[m], s1 = SEC[m + 1], c = HC.map((q) => q * (0.9 + hs(k + i) * 0.2));
           b.triN(P(A, s0), P(B, s0), P(B, s1), N(A, s0), N(B, s0), N(B, s1), c).triN(P(A, s0), P(B, s1), P(A, s1), N(A, s0), N(B, s1), N(A, s1), c);
         }
-        if (k && !on[k - 1]) cap(A, -1); if (k < n - 1 && !on[k + 1]) cap(B, 1);
+        if (!k || !on[k - 1]) cap(A, -1); if (k === n - 1 || !on[k + 1]) cap(B, 1);
       }
-      if (gap >= 0 && r < 0.07) {
+      if (gap >= 0) {
         const [gx, gz] = at((gap + 1) / n), y = T.heightAt(gx, gz);
         for (const d of [-1.9, 1.9]) b.box(gx + ux * d, y - 0.3, gz + uz * d, 0.22, 1.8, 0.22, GATE);
         for (const h of [0.45, 0.85, 1.25]) b.box(gx, y + h, gz, 0.07, 0.12, 3.7, GATE, 0, ry);
@@ -202,8 +204,8 @@ export function drawFrame(R, g, cam, w, h) {
   // models; glows gather as (x,y,z, 0,0,0, r,g,b, size)
   const mu = common(P.model, { uPool: R.pools || new Float32Array(48) }), glow = [], land = [];
   const addGlow = (x, y, z, r, gr, b, s) => glow.push(x, y, z, 0, 0, 0, r, gr, b, s);
-  const draw = (mesh, M, baseY, mistOff = 0) => {
-    setUniforms(gl, mu, { uModel: M, uBaseY: baseY, uMistOff: mistOff }); drawMesh(gl, mesh); R.stats.draws++;
+  const draw = (mesh, M, baseY, mistOff = 0, rim = 0) => {
+    setUniforms(gl, mu, { uModel: M, uBaseY: baseY, uMistOff: mistOff, uRim: rim }); drawMesh(gl, mesh); R.stats.draws++;
   };
   // figures near the eye cast a shadow along the sun under their feet
   const shadows = [], sunUp = Math.max(0.14, L.sun[1]), sx = L.sun[0] / sunUp, sz = L.sun[2] / sunUp;
@@ -217,7 +219,7 @@ export function drawFrame(R, g, cam, w, h) {
       const ang = over?.[part.joint] ?? jointAngle(part.joint, phase, amt, g.time + x), y0 = part.py + (part.on || part.joint === 'cart' ? 0 : bob);
       // a head turns about its neck; every other part swings about its joint, carried by the part it hangs from
       const M = Ms[part.joint] = mat4.mul(part.on ? Ms[part.on] : root, part.joint === 'look' ? mat4.trs(part.px, y0, part.pz, ang) : mat4.trs(part.px, y0, part.pz, 0, ang));
-      draw(part.m, M, y);
+      draw(part.m, M, y, 0, 1);
       if (near) shadows.push(part.m, mat4.mul(flat, M), y);
     }
   };

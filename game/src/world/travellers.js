@@ -7,9 +7,11 @@ import { makeRng } from '../core/noise.js';
 const MAX_TRAVELLERS = 44;
 const folkById = Object.fromEntries(FOLK.map((f) => [f.id, f]));
 
-function folkForLink(a, b, hasLamps) {
+function folkForLink(a, b, hasLamps, markets = {}) {
   const kinds = [a.kind, b.kind], out = [];
   if (kinds[0] === 'village' && kinds[1] === 'village') out.push('carter', 'messenger', 'minstrel', 'pedlar');
+  // once a village holds a market, carts take supplies out along its roads to landmarks too
+  else if ([a, b].some((p) => p.kind === 'village' && markets[p.id])) out.push('carter');
   if (kinds.includes('shrine') || kinds.includes('summit')) out.push('pilgrim');
   if (kinds.some((k) => k !== 'village')) out.push('shepherd', 'herbwife', 'surveyor');
   if (kinds.includes('village')) out.push('pedlar');
@@ -23,11 +25,11 @@ export function makeTravellers(seed = 7) {
 
 /** A traveller on link `key`: a type the link allows, going either way from anywhere on it (`pick` may choose). */
 export function spawnOn(TR, S, key, pick = {}) {
-  const L = S.links[key], a = placeById(L.a), b = placeById(L.b), kinds = folkForLink(a, b, L.lamps.length > 0);
+  const L = S.links[key], a = placeById(L.a), b = placeById(L.b), kinds = folkForLink(a, b, L.lamps.length > 0, S.markets);
   if (pick.type && !kinds.includes(pick.type)) return null;
   const type = folkById[pick.type || TR.rng.pick(kinds)], fwd = pick.fwd ?? TR.rng() < 0.5, t = pick.t ?? TR.rng() * L.length;
   const from = fwd ? a : b, to = fwd ? b : a, tr = { id: TR.nextId++, type, key, dir: fwd ? 1 : -1, t, seg: 0, x: 0, z: 0, heading: 0, stride: 0,
-    speed: type.speed * (0.9 + TR.rng() * 0.2), pause: 0, goods: GOODS[from.gives] || 'news', to: to.name,
+    speed: type.speed * (0.9 + TR.rng() * 0.2), pause: 0, goods: GOODS[from.gives] || (type.id === 'carter' ? 'supplies' : 'news'), to: to.name,
     flock: type.companion === 'sheep' ? [0, 1, 2, 3].map(() => ({ ox: TR.rng.range(-3, 3), oz: TR.rng.range(-5, -1), x: 0, z: 0, h: 0 })) : null };
   placeOnPath(tr, L);
   TR.list.push(tr);

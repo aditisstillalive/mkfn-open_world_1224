@@ -54,13 +54,15 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   compass(ctx, g, cam, task, W);
   if (task) {
     const dx = task.x - p.x, dz = task.z - p.z, dist = Math.hypot(dx, dz), id = task.id.split(':')[1];
-    panel(ctx, 14, 12, 340, 56);
+    // the title has the panel's whole width; a cairn's stones sit on a line of their own below it
+    const stones = task.kind === 'cairn' && g.S.visited[id];
+    panel(ctx, 14, 12, 340, stones ? 74 : 56);
     text(ctx, `TASK · ${task.kind.toUpperCase()}`, 26, 31, 'bold 12', RED);
-    text(ctx, task.text, 26, 54, 16, INK, 'left', 236);
+    text(ctx, task.text, 26, 54, 16, INK, 'left', 316);
     text(ctx, dist < 40 ? 'here' : `${Math.round(dist)} m ${compassWord(dx, dz)}`, 342, 31, 12, 'rgba(43,29,16,0.75)', 'right');
-    if (task.kind === 'cairn' && g.S.visited[id]) {
+    if (stones) {
       const n = g.S.cairns[id] || 0;
-      for (let i = 0; i < CAIRN_STONES; i++) { ctx.fillStyle = i < n ? INK : 'rgba(43,29,16,0.2)'; ctx.beginPath(); ctx.arc(272 + i * 15, 50, 5, 0, 7); ctx.fill(); }
+      for (let i = 0; i < CAIRN_STONES; i++) { ctx.fillStyle = i < n ? INK : 'rgba(43,29,16,0.2)'; ctx.beginPath(); ctx.arc(31 + i * 15, 70, 5, 0, 7); ctx.fill(); }
     }
   }
   // minimap
@@ -97,12 +99,14 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   }
   ctx.globalAlpha = 1;
   // toasts
-  g.messages.filter((m) => g.time - m.t < 7).slice(-2).forEach((m, i) => {
-    ctx.globalAlpha = Math.min(1, (7 - (g.time - m.t)) / 1.5); ctx.font = 'italic 14px Georgia, serif';
+  // one message at a time: the latest one whose turn has come (say() queues them)
+  const m = g.messages.filter((q) => q.t <= g.time && g.time - q.t < 6).pop();
+  if (m) {
+    ctx.globalAlpha = Math.min(1, (6 - (g.time - m.t)) / 1.2); ctx.font = 'italic 14px Georgia, serif';
     const tw = ctx.measureText(m.text).width;
-    panel(ctx, (W - tw) / 2 - 12, 62 + i * 30, tw + 24, 24, 12);
-    text(ctx, m.text, (W - tw) / 2, 79 + i * 30, 'italic 14', INK); ctx.globalAlpha = 1;
-  });
+    panel(ctx, (W - tw) / 2 - 12, 62, tw + 24, 24, 12);
+    text(ctx, m.text, (W - tw) / 2, 79, 'italic 14', INK); ctx.globalAlpha = 1;
+  }
   if (p.blockedFor > 0.3) text(ctx, p.blockedWhy === 'deep water' ? 'Too deep to wade — find a ford, or bring a road here for a bridge' : `The way is blocked: ${p.blockedWhy}`, W / 2, Hh * 0.62, 'italic 14', '#fff4dc', 'center');
   ctx.restore();
 }
