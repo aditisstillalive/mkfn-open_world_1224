@@ -1,5 +1,4 @@
-// TRODDEN — boot and frame loop: builds the upland, the renderer and HUD, then runs title → play ⇄ map,
-// saving to localStorage every 20 s. `?shot=cover|ford|night|map` loads the shot framer and poses a screenshot.
+// TRODDEN boot and frame loop: title → play ⇄ map, saved every 20 s; `?shot=cover|ford|night|map` poses a screenshot.
 import { makeHud, drawHud } from './ui/hud.js';
 import { drawMapView, drawTitle, drawNotice } from './ui/mapView.js';
 import { makeGame, advance, rebuildNetwork } from './play/game.js';
@@ -16,7 +15,6 @@ const g = makeGame();
 const H = makeHud(hudCanvas, g);
 let R = createRenderer(view, g);
 if (!R) {
-  // shots must fail loudly; players get a plain explanation instead of a blank page
   if (shot) { console.error('TRODDEN: WebGL2 is unavailable, not a 3D render'); throw new Error('no WebGL2'); }
   drawNotice(H, innerWidth, innerHeight, 'TRODDEN needs WebGL2', 'Open it in a current desktop Chrome, Edge or Firefox with hardware acceleration switched on.');
 } else start();
@@ -31,10 +29,10 @@ function start() {
   view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
   view.addEventListener('webglcontextrestored', () => { R = createRenderer(view, g); lost = !R; });
 
-  if (!shot && !params.has('new')) { try { loadFrom(localStorage, g, () => rebuildNetwork(g, true)); } catch { /* a bad save starts a fresh journey */ } }
+  // a bad save starts a fresh journey
+  if (!shot && !params.has('new')) { try { loadFrom(localStorage, g, () => rebuildNetwork(g, true)); } catch { } }
   rebuildNetwork(g, true);
   cam.yaw = g.player.heading + Math.PI;
-  const size = () => { const k = Math.min(2, devicePixelRatio || 1); return [Math.floor(innerWidth * k), Math.floor(innerHeight * k)]; };
 
   if (shot) {
     import('./shots.js').then(({ setupShot }) => {
@@ -53,7 +51,7 @@ function start() {
   function frame(now) {
     const t0 = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
     input.poll();
-    const [w, h] = size();
+    const k = Math.min(2, devicePixelRatio || 1), w = Math.floor(innerWidth * k), h = Math.floor(innerHeight * k);
     if (lost) { drawNotice(H, w, h, 'The graphics context was lost', 'Waiting for the browser to give it back…'); requestAnimationFrame(frame); return; }
     if (mode === 'title') {
       g.player.speed = 0;

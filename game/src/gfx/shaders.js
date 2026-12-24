@@ -1,14 +1,13 @@
-// GLSL for every pass. The terrain reads the wear texture (grass → bent → earth → road) and the mist texture
-// (what you have not seen lies under white ground fog); everything shares the same light and distance fog.
+// GLSL for every pass; terrain reads the wear texture and the mist texture, and all share light and fog.
 
 const NOISE = `
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
 float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }`;
+
 const COMMON = `
-uniform mat4 uViewProj; uniform vec3 uCam; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uAmb;
-uniform vec3 uFogCol; uniform float uFogDen; uniform float uTime; uniform float uNight;
-uniform sampler2D uWear; uniform sampler2D uMist;${NOISE}
+uniform mat4 uViewProj; uniform vec3 uCam, uSun, uSunCol, uAmb, uFogCol; uniform float uFogDen, uTime, uNight;
+uniform sampler2D uWear, uMist;${NOISE}
 vec3 distanceFog(vec3 c, vec3 wp) {
   float d = length(wp - uCam);
   float f = 1.0 - exp(-pow(d * uFogDen, 1.35));
@@ -22,92 +21,74 @@ vec3 light(vec3 col, vec3 n) {
   return col * (uAmb * sky + uSunCol * d * 1.15);
 }`;
 
-export const TERRAIN_VS = `${COMMON}
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aCol;
-out vec3 vPos; out vec3 vNor; out vec4 vCol;
+// attribute locations are bound by name in makeProgram
+const VS = `${COMMON}
+in vec3 aPos, aNor; in vec4 aCol, aInst, aInst2, aInst3; out vec3 vPos, vNor; out vec4 vCol;`;
+const FS = `${COMMON}
+in vec3 vPos, vNor; in vec4 vCol; out vec4 o;`;
+// mist of strength `k` over colour c, then distance fog
+const fogged = (k, a = '1.0') => `c = mix(c, mistColor(), ${k});
+  o = vec4(distanceFog(c, vPos), ${a});`;
+const litFS = (pre, k) => `${FS}${pre}
+void main() {
+  vec3 c = light(vCol.rgb, normalize(vNor)) + vCol.rgb * vCol.a * (0.25 + 1.9 * uNight);
+  ${fogged(k)}
+}`;
+
+// also used for water, which reads only vPos and vCol
+const TERRAIN_VS = `${VS}
 void main() { vPos = aPos; vNor = aNor; vCol = aCol; gl_Position = uViewProj * vec4(aPos, 1.0); }`;
 
-export const TERRAIN_FS = `${COMMON}
-in vec3 vPos; in vec3 vNor; in vec4 vCol; out vec4 o;
+const TERRAIN_FS = `${FS}
 void main() {
   vec2 uv = vPos.xz / 2048.0;
   float n1 = vnoise(vPos.xz * 0.35), n2 = vnoise(vPos.xz * 0.05);
   vec3 base = vCol.rgb * (0.88 + 0.2 * n2 + 0.08 * n1);
-  // wear blends softly: grass → flattened grass → bare earth → packed road with ruts and stones
+  // grass → bent → earth → road with ruts and stones
   float w = texture(uWear, uv).r, n3 = vnoise(vPos.xz * 1.7), grain = n1 * 0.6 + n3 * 0.4;
   vec2 e = vec2(1.0 / 1024.0, 0.0);
   float edge = abs(texture(uWear, uv + e.xy).r - texture(uWear, uv - e.xy).r) + abs(texture(uWear, uv + e.yx).r - texture(uWear, uv - e.yx).r);
-  // the stages differ in brightness as well as hue, so a trail reads in low gold light: earth darker than grass,
-  // road paler than both
   vec3 bent = mix(base, vec3(0.72, 0.68, 0.42), 0.3) * (0.97 + 0.12 * n3);
   vec3 earth = vec3(0.38, 0.28, 0.18) * (0.85 + 0.3 * grain);
   vec3 road = mix(vec3(0.74, 0.67, 0.52), vec3(0.88, 0.82, 0.68), grain) * (1.0 - 0.2 * smoothstep(0.02, 0.09, edge));
   road = mix(road, vec3(0.56, 0.55, 0.52), step(0.9, hash(floor(vPos.xz * 2.5))) * 0.7);
-  float rocky = vCol.a;
   vec3 c = mix(base, bent, smoothstep(0.03, 0.22, w + (n3 - 0.5) * 0.08));
   c = mix(c, earth, smoothstep(0.16, 0.45, w + (grain - 0.5) * 0.2));
-  c = mix(c, road, smoothstep(0.5, 0.95, w + (grain - 0.5) * 0.18) * (1.0 - rocky * 0.5));
-  vec3 nrm = normalize(vNor);
-  c = light(c, nrm);
-  float u = unseen(vPos.xz);
+  c = mix(c, road, smoothstep(0.5, 0.95, w + (grain - 0.5) * 0.18) * (1.0 - vCol.a * 0.5));
+  c = light(c, normalize(vNor));
   float wisp = vnoise(vPos.xz * 0.012 + uTime * 0.006) * 0.6 + vnoise(vPos.xz * 0.05) * 0.4;
-  c = mix(c, mistColor(), u * (0.62 + 0.3 * wisp));
-  o = vec4(distanceFog(c, vPos), 1.0);
+  ${fogged('unseen(vPos.xz) * (0.62 + 0.3 * wisp)')}
 }`;
 
-export const MODEL_VS = `${COMMON}
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aCol;
-uniform mat4 uModel; uniform vec4 uTint;
-out vec3 vPos; out vec3 vNor; out vec4 vCol;
-void main() { vec4 wp = uModel * vec4(aPos, 1.0); vPos = wp.xyz; vNor = mat3(uModel) * aNor;
-  vCol = vec4(aCol.rgb * uTint.rgb, aCol.a); gl_Position = uViewProj * wp; }`;
+const MODEL_VS = `${VS}
+uniform mat4 uModel;
+void main() { vec4 wp = uModel * vec4(aPos, 1.0); vPos = wp.xyz; vNor = mat3(uModel) * aNor; vCol = aCol; gl_Position = uViewProj * wp; }`;
 
-export const MODEL_FS = `${COMMON}
-uniform float uBaseY; uniform float uMistOff;
-in vec3 vPos; in vec3 vNor; in vec4 vCol; out vec4 o;
-void main() {
-  vec3 c = light(vCol.rgb, normalize(vNor)) + vCol.rgb * vCol.a * (0.25 + 1.9 * uNight);
-  float u = unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * (1.0 - uMistOff);
-  c = mix(c, mistColor(), u * 0.6);
-  o = vec4(distanceFog(c, vPos), 1.0);
-}`;
+const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff;',
+  'unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * (1.0 - uMistOff) * 0.6');
 
-// Instances: aInst = (x, y, z, yaw), aInst2 = (scale, r, g, b), aInst3 = (sway, _, _, _).
-export const SCATTER_VS = `${COMMON}
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aCol;
-layout(location=3) in vec4 aInst; layout(location=4) in vec4 aInst2; layout(location=5) in vec4 aInst3;
-out vec3 vPos; out vec3 vNor; out vec4 vCol; out float vBase;
+// aInst = (x, y, z, yaw), aInst2 = (scale, r, g, b), aInst3 = (sway, _, _, _)
+const SCATTER_VS = `${VS}
 void main() {
   float c = cos(aInst.w), s = sin(aInst.w);
   vec3 p = aPos * aInst2.x;
   float sway = aInst3.x * aPos.y * 0.02 * sin(uTime * 1.3 + aInst.x * 0.1 + aInst.z * 0.13);
   p = vec3(c * p.x + s * p.z + sway, p.y, -s * p.x + c * p.z);
   vec3 wp = p + aInst.xyz;
-  vPos = wp; vBase = aInst.y; vNor = vec3(c * aNor.x + s * aNor.z, aNor.y, -s * aNor.x + c * aNor.z);
+  vPos = wp; vNor = vec3(c * aNor.x + s * aNor.z, aNor.y, -s * aNor.x + c * aNor.z);
   vCol = vec4(aCol.rgb * aInst2.yzw, aCol.a);
   gl_Position = uViewProj * vec4(wp, 1.0);
 }`;
 
-export const SCATTER_FS = `${COMMON}
-in vec3 vPos; in vec3 vNor; in vec4 vCol; in float vBase; out vec4 o;
-void main() {
-  vec3 c = light(vCol.rgb, normalize(vNor)) + vCol.rgb * vCol.a * (0.25 + 1.9 * uNight);
-  float u = unseen(vPos.xz);
-  c = mix(c, mistColor(), u * 0.82);
-  o = vec4(distanceFog(c, vPos), 1.0);
-}`;
+const SCATTER_FS = litFS('', 'unseen(vPos.xz) * 0.82');
 
-// Grass tufts near the walker: worn ground flattens and shortens them, so a path is felt as well as seen.
-export const GRASS_VS = `${COMMON}
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aCol;
-layout(location=3) in vec4 aInst; layout(location=4) in vec4 aInst2;
-uniform vec3 uPlayer;
-out vec3 vPos; out vec3 vCol; out float vFade;
+// grass tufts near the walker; worn ground flattens and shortens them
+const GRASS_VS = `${COMMON}
+in vec3 aPos; in vec4 aCol, aInst, aInst2; uniform vec3 uPlayer;
+out vec3 vPos, vCol; out float vFade;
 void main() {
-  float w = texture(uWear, aInst.xz / 2048.0).r;
-  float keep = 1.0 - smoothstep(0.06, 0.4, w);
-  float dp = length(aInst.xz - uPlayer.xz);
-  float press = smoothstep(1.8, 0.4, dp);
+  float keep = 1.0 - smoothstep(0.06, 0.4, texture(uWear, aInst.xz / 2048.0).r);
+  float press = smoothstep(1.8, 0.4, length(aInst.xz - uPlayer.xz));
   float h = aPos.y * aInst2.x * keep * (1.0 - 0.7 * press);
   float c = cos(aInst.w), s = sin(aInst.w);
   vec3 p = vec3(c * aPos.x + s * aPos.z, 0.0, -s * aPos.x + c * aPos.z) * aInst2.x;
@@ -119,18 +100,13 @@ void main() {
   gl_Position = uViewProj * vec4(wp, 1.0);
 }`;
 
-export const GRASS_FS = `${COMMON}
-in vec3 vPos; in vec3 vCol; in float vFade; out vec4 o;
+const GRASS_FS = `${COMMON}
+in vec3 vPos, vCol; in float vFade; out vec4 o;
 void main() { if (vFade < 0.5) discard; vec3 c = light(vCol, vec3(0, 1, 0));
-  c = mix(c, mistColor(), unseen(vPos.xz) * 0.85); o = vec4(distanceFog(c, vPos), 1.0); }`;
+  ${fogged('unseen(vPos.xz) * 0.85')} }`;
 
-export const WATER_VS = `${COMMON}
-layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aCol;
-out vec3 vPos; out vec4 vCol;
-void main() { vPos = aPos; vCol = aCol; gl_Position = uViewProj * vec4(aPos, 1.0); }`;
-
-export const WATER_FS = `${COMMON}
-uniform vec3 uZenith; uniform vec3 uHorizon;
+const WATER_FS = `${COMMON}
+uniform vec3 uZenith, uHorizon;
 in vec3 vPos; in vec4 vCol; out vec4 o;
 void main() {
   vec2 q = vPos.xz * 0.12 + vec2(uTime * 0.25 * vCol.a, uTime * 0.07);
@@ -142,17 +118,15 @@ void main() {
   vec3 c = mix(deep, sky, 0.25 + 0.65 * fres);
   vec3 h = normalize(uSun + v);
   c += uSunCol * pow(max(dot(n, h), 0.0), 120.0) * 1.4;
-  c = mix(c, mistColor(), unseen(vPos.xz) * 0.85);
-  o = vec4(distanceFog(c, vPos), 0.86);
+  ${fogged('unseen(vPos.xz) * 0.85', '0.86')}
 }`;
 
-export const SKY_VS = `
-layout(location=0) in vec3 aPos; out vec2 vNdc;
+const SKY_VS = `
+in vec3 aPos; out vec2 vNdc;
 void main() { vNdc = aPos.xy; gl_Position = vec4(aPos.xy, 0.9999, 1.0); }`;
 
-export const SKY_FS = `
-uniform vec3 uFwd; uniform vec3 uRight; uniform vec3 uUp; uniform vec3 uSun; uniform vec3 uSunCol; uniform vec3 uZenith; uniform vec3 uHorizon;
-uniform vec3 uFogCol; uniform float uCloud; uniform float uTime; uniform float uNight; uniform float uDusk;
+const SKY_FS = `
+uniform vec3 uFwd, uRight, uUp, uSun, uSunCol, uZenith, uHorizon, uFogCol; uniform float uCloud, uTime, uNight, uDusk;
 in vec2 vNdc; out vec4 o;${NOISE}
 float fbm(vec2 p) { float s = 0.0, a = 0.5; for (int i = 0; i < 5; i++) { s += a * vnoise(p); p *= 2.07; a *= 0.5; } return s; }
 void main() {
@@ -176,15 +150,20 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 
-// Glow points: lamp flames, lit windows and lanterns, drawn additively so night roads read from afar.
-export const GLOW_VS = `
+// glow points (lamps, windows, lanterns), drawn additively
+const GLOW_VS = `
 uniform mat4 uViewProj; uniform float uScreenH; uniform vec3 uCam;
-layout(location=0) in vec3 aPos; layout(location=2) in vec4 aCol;
-out vec4 vCol;
+in vec3 aPos; in vec4 aCol; out vec4 vCol;
 void main() { gl_Position = uViewProj * vec4(aPos, 1.0); float d = length(aPos - uCam);
   gl_PointSize = clamp(aCol.a * uScreenH * 2.4 / max(d, 1.0), 2.5, 90.0); vCol = aCol; }`;
 
-export const GLOW_FS = `
+const GLOW_FS = `
 uniform float uNight; in vec4 vCol; out vec4 o;
 void main() { vec2 p = gl_PointCoord * 2.0 - 1.0; float r = dot(p, p); if (r > 1.0) discard;
   float g = exp(-r * 4.0) + exp(-r * 18.0) * 1.5; o = vec4(vCol.rgb * g * (0.15 + uNight), 1.0); }`;
+
+/** Vertex and fragment source of each program the renderer builds. */
+export const PROGRAMS = {
+  terrain: [TERRAIN_VS, TERRAIN_FS], model: [MODEL_VS, MODEL_FS], scatter: [SCATTER_VS, SCATTER_FS], grass: [GRASS_VS, GRASS_FS],
+  water: [TERRAIN_VS, WATER_FS], sky: [SKY_VS, SKY_FS], glow: [GLOW_VS, GLOW_FS],
+};
