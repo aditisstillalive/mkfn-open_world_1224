@@ -11,6 +11,7 @@ import { makeSkyState, stepSky, skyLighting } from './weather.js';
 import { buildTasks, updateTasks, currentTask, updateCarrying } from './tasks.js';
 import { placeById, PLACES, BRIDGE_SITES } from '../data/places.js';
 import { makeRng } from '../core/noise.js';
+import { makeFloodScratch, linkedGroups, cellOf, NET_RES } from '../world/roadNetwork.js';
 
 export const STEP = 1 / 120;
 export const START = { x: 1010, z: 1752 };
@@ -22,6 +23,7 @@ export function makeGame(terrain = makeTerrain()) {
     messages: [], time: 0, acc: 0, netClock: 0, stoneClock: 0, rain: 0, ended: false, villagers: [], rng: makeRng(99),
   };
   g.curios = placeCurios(terrain);
+  g.flood = makeFloodScratch(); g.bridgeMask = new Uint8Array(NET_RES * NET_RES); g.joined = () => false;
   g.tasks = buildTasks();
   g.bridges = makeBridgeLookup(g.S, terrain);
   g.bridgeAt = g.bridges.bridgeAt;
@@ -35,21 +37,28 @@ export function makeGame(terrain = makeTerrain()) {
 
 export const say = (g, text) => { g.messages.push({ text, t: g.time }); if (g.messages.length > 4) g.messages.shift(); };
 
-/** Bridge decks the network treats as walked ground once built. */
-export function builtBridgeCells(g) {
-  const out = [];
+/** Mark built bridge decks as walked ground in the network's 8 m grid. */
+function markBridges(g) {
+  g.bridgeMask.fill(0);
   for (const s of BRIDGE_SITES) if (g.S.bridges[s.id] >= 1) {
     const b = bridgeGeometry(s);
-    for (let t = -b.half - 8; t <= b.half + 8; t += 4) out.push([b.x + b.ax * t, b.z + b.az * t]);
+    for (let t = -b.half - 8; t <= b.half + 8; t += 2) g.bridgeMask[cellOf(b.z + b.az * t) * NET_RES + cellOf(b.x + b.ax * t)] = 1;
   }
-  return out;
 }
 
-export function rebuildNetwork(g) {
-  for (const e of updateNetwork(g.S, g.wear, builtBridgeCells(g))) say(g, e);
+/** Re-read the network, but only when the walked ground, the places reached or the bridges have changed. */
+export function rebuildNetwork(g, force = false) {
+  const reached = Object.keys(g.S.visited).length, built = Object.values(g.S.bridges).filter((v) => v >= 1).length;
+  const key = `${g.wear.version}|${reached}|${built}`;
+  if (!force && key === g.netKey) return false;
+  g.netKey = key;
+  markBridges(g);
+  for (const e of updateNetwork(g.S, g.wear, g.bridgeMask, g.flood)) say(g, e);
   for (const L of Object.values(g.S.links)) lightLink(L);
-  g.villagers = villagersAt(g.S);
-  g.roadM = g.wear.lengthOfRoad();
+  g.joined = linkedGroups(g.S.links);
+  const homeKey = `${reached}|${Object.keys(g.S.markets).length}`;
+  if (homeKey !== g.homeKey) { g.homeKey = homeKey; g.villagers = villagersAt(g.S); }
+  return true;
 }
 
 /** Feed real frame time; the world advances in fixed 1/120 s steps so 60 Hz and 144 Hz play the same. */
@@ -81,7 +90,7 @@ export function stepGame(g, input, dt) {
   for (const c of g.curios) if (!g.found[c.id] && Math.hypot(c.x - p.x, c.z - p.z) < 3.5) { g.found[c.id] = true; say(g, `Found: ${c.name}.`); }
   const carry = updateCarrying(g.tasks, g); if (carry) say(g, carry);
   g.netClock -= dt;
-  if (g.netClock <= 0) { g.netClock = 2; rebuildNetwork(g); }
+  if (g.netClock <= 0) { g.netClock = 1; rebuildNetwork(g); }
   for (const e of stepBridges(g.S, dt, g.wear, g.bridges)) say(g, e);
   for (const e of stepTravellers(g.TR, g.S, g, dt)) say(g, e);
   if (input.pressed.track) cycleTracked(g);
@@ -102,7 +111,7 @@ export function journeyStats(g) {
   return {
     reached, places: PLACES.length, cairns, links: Object.keys(g.S.links).length, travellers: g.TR.list.length,
     found: Object.keys(g.found).length, curios: g.curios.length, tasksDone: Object.keys(g.taskDone).length, tasks: g.tasks.length,
-    roadKm: (g.roadM || 0) / 1000, walkedKm: g.player.distance / 1000, mist: 1 - g.fog.share(),
+    roadKm: g.wear.lengthOfRoad() / 1000, walkedKm: g.player.distance / 1000, mist: 1 - g.fog.share(),
     bridges: Object.values(g.S.bridges).filter((v) => v >= 1).length, markets: Object.keys(g.S.markets).length,
     lamps: Object.values(g.S.links).reduce((n, L) => n + L.lamps.length, 0),
   };

@@ -141,5 +141,5 @@ export function setupShot(g, name, over = {}) {
   const eye = [p.x - fwd[0] * k.back + side[0] * k.side, p.y + k.up, p.z - fwd[1] * k.back + side[1] * k.side];
   eye[1] = Math.max(eye[1], g.terrain.heightAt(eye[0], eye[2]) + 1.5);
   const look = [p.x + fwd[0] * 30, p.y + k.lookUp, p.z + fwd[1] * 30];
-  return { eye, look, fov: k.fov, map: !!s.map, places: PLACES.length };
+  return { eye, look, fov: k.fov, map: !!s.map, ending: !!s.ending, places: PLACES.length };
 }

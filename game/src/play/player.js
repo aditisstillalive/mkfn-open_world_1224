@@ -57,7 +57,11 @@ export function stepPlayer(p, input, world, dt) {
     const r = p.mounted ? 2.1 : 1.5;
     world.wear.stamp(p.x, p.z, r, (p.mounted ? 19.5 : 22.5) * p.speed * dt);
   }
-  world.fog.reveal(p.x, p.z, sightRadius(p.y - (world.localBase ? world.localBase(p.x, p.z) : p.y)));
+  // clear the mist only after moving a couple of metres: standing still sees nothing new
+  if (!(Math.hypot(p.x - (p.seenX ?? -1e9), p.z - (p.seenZ ?? -1e9)) < 2)) {
+    p.seenX = p.x; p.seenZ = p.z;
+    world.fog.reveal(p.x, p.z, sightRadius(p.y - (world.localBase ? world.localBase(p.x, p.z) : p.y)));
+  }
   stepPony(p, world, dt);
 }
 

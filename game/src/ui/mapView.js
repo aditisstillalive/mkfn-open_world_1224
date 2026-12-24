@@ -10,7 +10,7 @@ export function drawMapView(H, g, w, h, ending = false) {
   const ctx = H.ctx;
   if (H.canvas.width !== w || H.canvas.height !== h) { H.canvas.width = w; H.canvas.height = h; }
   H.refreshMap();
-  ctx.fillStyle = 'rgba(30,22,14,0.82)'; ctx.fillRect(0, 0, w, h);
+  ctx.fillStyle = '#1e160e'; ctx.fillRect(0, 0, w, h);
   const size = Math.min(h - 40, w * 0.62), ox = 24, oy = (h - size) / 2, scale = size / 2048;
   ctx.fillStyle = '#e9dcbc'; ctx.fillRect(ox - 10, oy - 10, size + 20, size + 20);
   ctx.strokeStyle = '#5a3a1c'; ctx.lineWidth = 3; ctx.strokeRect(ox - 6, oy - 6, size + 12, size + 12);
@@ -54,5 +54,16 @@ export function drawTitle(H, w, h) {
   ctx.font = `${Math.round(h * 0.022)}px Georgia, serif`; ctx.fillStyle = 'rgba(255,241,210,0.85)';
   ctx.fillText('WASD walk · Shift run · mouse look · F ride / whistle for Burr · hold E stack a cairn · Tab change task · M map', w / 2, h * 0.77);
   ctx.fillText('Click or press Enter to set out from Wendlow', w / 2, h * 0.82);
+  ctx.textAlign = 'left';
+}
+
+/** A plain full-screen notice (no WebGL2, or the graphics context lost). */
+export function drawNotice(H, w, h, title, line) {
+  const ctx = H.ctx;
+  if (H.canvas.width !== w || H.canvas.height !== h) { H.canvas.width = w; H.canvas.height = h; }
+  ctx.fillStyle = '#1e160e'; ctx.fillRect(0, 0, w, h);
+  ctx.textAlign = 'center'; ctx.fillStyle = '#fff1d2';
+  ctx.font = `bold ${Math.round(h * 0.05)}px Georgia, serif`; ctx.fillText(title, w / 2, h * 0.45);
+  ctx.font = `italic ${Math.round(h * 0.025)}px Georgia, serif`; ctx.fillText(line, w / 2, h * 0.53);
   ctx.textAlign = 'left';
 }

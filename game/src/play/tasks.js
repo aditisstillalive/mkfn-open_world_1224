@@ -2,7 +2,7 @@
 // carry each village's goods to the one that wants them, bring roads to bridge sites, find curios, grow markets.
 import { PLACES, REGIONS, BRIDGE_SITES, placeById } from '../data/places.js';
 import { GOODS } from '../data/folk.js';
-import { CAIRN_STONES, linkKey } from '../world/settlements.js';
+import { CAIRN_STONES } from '../world/settlements.js';
 import { CURIOS_PER_REGION } from '../world/curios.js';
 
 export function buildTasks() {
@@ -15,8 +15,8 @@ export function buildTasks() {
       done: (g) => (g.S.cairns[p.id] || 0) >= CAIRN_STONES });
   for (const a of villages) for (const b of villages) {
     if (a.id >= b.id || Math.hypot(a.x - b.x, a.z - b.z) > 1000) continue;
-    tasks.push({ id: `link:${a.id}:${b.id}`, kind: 'link', text: `Walk a path from ${a.name} to ${b.name}`, x: b.x, z: b.z,
-      done: (g) => !!g.S.links[linkKey(a.id, b.id)] });
+    tasks.push({ id: `link:${a.id}:${b.id}`, kind: 'link', text: `Join ${a.name} to ${b.name} by your paths`, x: b.x, z: b.z,
+      done: (g) => g.joined(a.id, b.id) });
   }
   for (const a of villages) {
     const b = villages.find((v) => v.id !== a.id && v.wants === a.gives);

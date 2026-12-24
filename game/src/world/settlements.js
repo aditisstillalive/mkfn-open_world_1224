@@ -1,7 +1,7 @@
 // How the upland answers your walking: places you reach, cairns you raise, links your paths make, and what the
 // villagers build on them — lamps on busy links, a market where two roads meet, bridges where a road meets water.
 import { PLACES, BRIDGE_SITES, RIVERS, placeById } from '../data/places.js';
-import { buildWalkedGrid, floodFrom, reachedNear, pathTo, pathLength } from './roadNetwork.js';
+import { floodTerritories, territoryContacts, contactPath, ownerNear, linkedGroups, pathLength, NET_CELL } from './roadNetwork.js';
 import { ROAD } from './wear.js';
 
 export const CAIRN_STONES = 5, CAIRN_REVEAL = 270, LAMP_TRIPS = 2, LAMP_SPACING = 46;
@@ -67,32 +67,28 @@ export function addCairnStone(S, x, z, fog) {
 
 /**
  * Re-read the trodden ground: which reached places your paths now join (new links, with the path travellers
- * will follow), which villages earn a market, which bridge sites a road has met. Returns event lines.
+ * will follow), which villages earn a market, which bridge sites a road has met. One flood from every reached
+ * place at once: places are directly linked where their walked territories touch. Returns event lines.
  */
-export function updateNetwork(S, wear, built = []) {
+export function updateNetwork(S, wear, bridgeMask, F) {
   const events = [];
-  const walked = buildWalkedGrid(wear, 40, built);
   const reached = PLACES.filter((p) => S.visited[p.id]);
-  for (const a of reached) {
-    const flood = floodFrom(walked, a.x, a.z, a.kind === 'village' ? 64 : 30);
-    for (const b of reached) {
-      if (b.id <= a.id) continue;
-      const key = linkKey(a.id, b.id);
-      const hit = reachedNear(flood, b.x, b.z, b.kind === 'village' ? 64 : 30);
-      if (hit < 0) continue;
-      const path = pathTo(flood, hit);
-      // A link is a direct road: one that runs through a third place is two links, not a new one.
-      if (reached.some((c) => c !== a && c !== b && path.some(([x, z]) => Math.hypot(x - c.x, z - c.z) < (c.kind === 'village' ? 60 : 24)))) continue;
-      const old = S.links[key];
-      if (!old) {
-        S.links[key] = { a: a.id, b: b.id, path, length: pathLength(path), trips: 0, lamps: [] };
-        events.push(`A path now joins ${a.name} and ${b.name}. Travellers will use it.`);
-      } else if (pathLength(path) < old.length * 0.9) { old.path = path; old.length = pathLength(path); }
-    }
-    if (a.kind === 'village') for (const site of BRIDGE_SITES) {
-      if (S.bridges[site.id] !== undefined || !site.from.includes(a.id)) continue;
-      if (reachedNear(flood, site.x, site.z, 56) >= 0) { S.bridges[site.id] = 0; events.push(`Masons from ${a.name} set out to bridge the water at ${site.name}.`); }
-    }
+  floodTerritories(wear.walked, bridgeMask, reached.map((p) => ({ x: p.x, z: p.z, r: p.kind === 'village' ? 64 : 30 })), F);
+  for (const c of territoryContacts(F)) {
+    const a = reached[c.a], b = reached[c.b], key = linkKey(a.id, b.id), old = S.links[key];
+    if (old && c.d * NET_CELL > old.length * 0.9) continue;
+    const path = contactPath(F, c);
+    if (!old) {
+      S.links[key] = { a: a.id, b: b.id, path, length: pathLength(path), trips: 0, lamps: [] };
+      events.push(`A path now joins ${a.name} and ${b.name}. Travellers will use it.`);
+    } else if (pathLength(path) < old.length * 0.9) { old.path = path; old.length = pathLength(path); }
+  }
+  const joined = linkedGroups(S.links);
+  for (const site of BRIDGE_SITES) {
+    if (S.bridges[site.id] !== undefined) continue;
+    const o = ownerNear(F, site.x, site.z, 56);
+    const from = o >= 0 && site.from.find((v) => S.visited[v] && joined(v, reached[o].id));
+    if (from) { S.bridges[site.id] = 0; events.push(`Masons from ${placeById(from).name} set out to bridge the water at ${site.name}.`); }
   }
   const linkCount = {};
   for (const L of Object.values(S.links)) { linkCount[L.a] = (linkCount[L.a] || 0) + 1; linkCount[L.b] = (linkCount[L.b] || 0) + 1; }
