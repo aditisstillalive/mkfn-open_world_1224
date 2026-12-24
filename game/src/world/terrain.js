@@ -1,4 +1,4 @@
-// The heightfield: hills per region, river valleys, tarns, bogs and flat village greens.
+// The heightfield: hills per region, river valleys, tarns, bogs, village greens.
 import { fbm, ridged, valueNoise, clamp, lerp, smooth } from '../core/noise.js';
 import { WORLD_SIZE, REGIONS, PLACES, RIVERS, TARNS } from '../data/places.js';
 
@@ -36,7 +36,7 @@ function rawHeight(x, z, w) {
   for (let i = 0; i < REGIONS.length; i++) { base += REGIONS[i].base * w[i]; relief += REGIONS[i].relief * w[i]; rough += REGIONS[i].rough * w[i]; }
   let h = base + relief * (0.72 * fbm(x / 340, z / 340, 5, 3) + 0.28 * fbm(x / 95, z / 95, 3, 7) - 0.45);
   h += rough * relief * 0.9 * (ridged(x / 210, z / 210, 4, 11) - 0.35);
-  // the fells' summit, and the Kettle Stones' hill over Wendlow
+  // the fells' summit; the Kettle Stones' hill
   for (const [id, rise, r, dx, dz] of HILLS) { const p = PLACES.find((q) => q.id === id); h += rise * Math.exp(-(((x - p.x - dx) ** 2 + (z - p.z - dz) ** 2) / (r * r))); }
   const edge = Math.min(x, z, WORLD_SIZE - x, WORLD_SIZE - z);
   h += 120 * (1 - smooth(0, 120, edge)) * (0.35 + 0.65 * ridged(x / 90, z / 90, 3, 5));
@@ -56,7 +56,7 @@ export function makeTerrain() {
   });
   const T = { N, H, W, bog, region, rivers: [] };
   const sample = (x, z) => H[nearest(x, z)];
-  // rivers: a valley eased to a surface that only falls downstream, a channel cut below it
+  // rivers: a valley over a surface that only falls downstream, a channel below
   for (const r of RIVERS) {
     const surf = []; let prev = 1e9;
     for (const [x, z] of r.pts) { const s = Math.min(prev - (r.rapids ? 0.15 : 0.6), sample(x, z) - (r.rapids ? 4 : 3)); surf.push(s); prev = s; }
@@ -83,7 +83,7 @@ export function makeTerrain() {
       if (d < t.r) { H[k] = Math.min(H[k], lvl - 3.5 * (1 - (d / t.r) ** 2) + 0.2); W[k] = Math.max(W[k], lvl); }
     });
   }
-  // Greens and footings are flat, at the mean of the centre and a ring around it.
+  // greens and footings flat at the mean of centre and ring
   for (const p of PLACES) {
     const R = p.kind === 'village' ? 62 : 24, E = p.kind === 'village' ? 2.6 : 2.2;
     let lvl = sample(p.x, p.z) * 2; for (let a = 0; a < 8; a++) lvl += sample(p.x + Math.cos(a) * R * 1.6, p.z + Math.sin(a) * R * 1.6);

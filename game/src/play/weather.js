@@ -39,14 +39,14 @@ export function skyLighting(sky) {
   horizon = mix3(horizon, [0.72, 0.74, 0.76], grey * day);
   let sunColor = mix3([1.0, 0.58, 0.3], [1.0, 0.95, 0.85], smooth(0.14, 0.72, elev)); sunColor = sunColor.map((c) => c * 1.15 * day * (1 - cloud * 0.55));
   const golden = smooth(0.6, 0.1, elev) * day;
-  // the sky still fills shadows for a while after the sun drops low
+  // the sky fills shadows a while after the sun drops
   const ambient = mix3(mix3([0.1, 0.12, 0.2], [0.45, 0.5, 0.55], smooth(-0.16, 0.16, elev)), [0.56, 0.47, 0.44], golden * 0.55).map((c) => c * (1 + cloud * 0.25));
   const fogColor = mix3(horizon, [0.6, 0.63, 0.66], clamp(rain * 0.6 + (haze - 1) * 0.3, 0, 1) * day);
-  // after dusk the light turns to a cool evening moon, low in the west after the sun
+  // after dusk the light eases to a cool moon, low in the west
   if (elev < 0.02) { const m = smooth(0.02, -0.25, elev); const moon = [sun[0] * 0.9, 0.24, 0.12], ml = Math.hypot(...moon);
     const to = sun.map((s, k) => s * (1 - m) + moon[k] / ml * m), tl = Math.hypot(...to);
     for (let k = 0; k < 3; k++) { sun[k] = to[k] / tl; sunColor[k] = Math.max(sunColor[k], [0.27, 0.36, 0.6][k] * m); ambient[k] += [0.07, 0.11, 0.2][k] * m; } }
-  // the eye opens up as the sun nears the hills, so the land stays bright through dusk (none at noon or by night)
+  // the eye opens as the sun nears the hills (not at noon or by night)
   const ex = 1 + 0.3 * smooth(0.5, 0.1, elev) * smooth(-0.1, 0.0, elev); for (let k = 0; k < 3; k++) { sunColor[k] *= ex; ambient[k] *= ex; }
   return { sun, sunColor, ambient, zenith, horizon, fogColor, fogDensity: 0.00042 * haze + rain * 0.0004, rain, cloud, night: 1 - day, dusk, elev };
 }

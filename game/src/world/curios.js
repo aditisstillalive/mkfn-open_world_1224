@@ -1,4 +1,4 @@
-// Small finds, set in hollows away from the lines between places.
+// Small finds in hollows away from the lines between places.
 import { makeRng } from '../core/noise.js';
 import { PLACES, REGIONS } from '../data/places.js';
 import { CURIO_KINDS } from '../data/folk.js';

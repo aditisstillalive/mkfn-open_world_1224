@@ -1,4 +1,4 @@
-// Which places your trodden ground joins: a flood over the walked grid; touching territories link.
+// Which places trodden ground joins: a flood over the walked grid; touching territories link.
 import { WORLD_SIZE } from '../data/places.js';
 
 export const NET_RES = 256;
@@ -12,7 +12,7 @@ export function makeFloodScratch() {
   return { owner: new Int16Array(NN), parent: new Int32Array(NN), dist: new Int32Array(NN), queue: new Int32Array(NN) };
 }
 
-/** fn(i, j) for each cell within r of (x,z), until it returns true. */
+/** fn(i, j) per cell within r of (x,z) until true. */
 function cellsNear(x, z, r, fn) {
   const rc = Math.ceil(r / NET_CELL), ci = cellOf(x), cj = cellOf(z);
   for (let j = Math.max(0, cj - rc); j <= Math.min(N - 1, cj + rc); j++) for (let i = Math.max(0, ci - rc); i <= Math.min(N - 1, ci + rc); i++) {
@@ -21,7 +21,7 @@ function cellsNear(x, z, r, fn) {
   return false;
 }
 
-/** Flood walked (or extra) cells from all seeds {x, z, r} into F.owner, parent, dist. */
+/** Flood walked cells from seeds {x, z, r} into F.owner, parent, dist. */
 export function floodTerritories(walked, extra, seeds, F) {
   const { owner, parent, dist, queue } = F;
   owner.fill(-1);
@@ -43,7 +43,7 @@ export function floodTerritories(walked, extra, seeds, F) {
   return F;
 }
 
-/** Per touching pair of territories, the contact with the shortest way between seeds. */
+/** Per touching pair of territories, the shortest contact between seeds. */
 export function territoryContacts(F) {
   const { owner, dist } = F, best = new Map();
   for (let k = 0; k < NN; k++) {
@@ -88,7 +88,7 @@ function smoothPath(pts, passes) {
 
 export const pathLength = (p) => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return l; };
 
-/** (a, b) => are a and b joined by any chain of links? */
+/** (a, b) => joined by any chain of links? */
 export function linkedGroups(links) {
   const up = {};
   const find = (x) => { while (up[x] && up[x] !== x) x = up[x] = up[up[x]] || up[x]; return x; };

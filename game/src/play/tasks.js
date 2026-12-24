@@ -38,7 +38,7 @@ export function updateTasks(tasks, g) {
   return fresh;
 }
 
-/** The tracked task if open, else the nearest open one (weighted by kind). */
+/** The tracked task, else the nearest (weighted by kind). */
 export function currentTask(tasks, g) {
   const tracked = tasks.find((t) => t.id === g.tracked && !g.taskDone[t.id]);
   if (tracked) return tracked;
@@ -56,7 +56,7 @@ export function aimCarry(tasks, p) {
   for (const t of tasks) if (t.kind === 'carry') { const v = placeById(t.from === p.carrying ? t.to : t.from); t.x = v.x; t.z = v.z; }
 }
 
-/** Pick up goods in a village with an open carry task; deliver them at the buyer. */
+/** Pick up goods for an open carry task; deliver at the buyer. */
 export function updateCarrying(tasks, g) {
   const p = g.player;
   if (!p.carrying) {

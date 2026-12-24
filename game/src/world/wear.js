@@ -1,4 +1,4 @@
-// The trodden map: a 1024² grid (2 m cells) of wear, from grass to BENT, PATH and ROAD.
+// Wear on a 1024² grid (2 m cells), from grass to BENT, PATH and ROAD.
 import { WORLD_SIZE } from '../data/places.js';
 
 export const WEAR_RES = 1024;
@@ -10,7 +10,7 @@ export function makeWear() {
   const g = new Uint8Array(WEAR_RES * WEAR_RES);
   const acc = new Float32Array(WEAR_RES * WEAR_RES); // fractional wear between whole steps
   const dirty = { x0: WEAR_RES, z0: WEAR_RES, x1: -1, z1: -1 };
-  // kept as cells cross thresholds: the 8 m walked grid, its version, path cell count
+  // kept as cells cross thresholds: 8 m walked grid, version, path cells
   const walked = new Uint8Array(NET * NET);
   const W = { grid: g, dirty, res: WEAR_RES, walked, version: 0, pathCells: 0 };
   const note = (k, before, after) => {
@@ -18,7 +18,7 @@ export function makeWear() {
     if (before < PATH && after >= PATH) W.pathCells++;
   };
 
-  /** Press a soft disc of wear (radius r, at least 1.1 cells; `amount` at the centre). */
+  /** Press a soft disc of wear (radius r ≥ 1.1 cells, `amount` at the centre). */
   W.stamp = (x, z, r, amount, cap = 255) => {
     const cx = x / WEAR_CELL, cz = z / WEAR_CELL, rc = Math.max(1.1, r / WEAR_CELL);
     const i0 = Math.max(0, Math.floor(cx - rc)), i1 = Math.min(WEAR_RES - 1, Math.ceil(cx + rc));
@@ -42,7 +42,7 @@ export function makeWear() {
   };
   W.clearDirty = () => { dirty.x0 = dirty.z0 = WEAR_RES; dirty.x1 = dirty.z1 = -1; };
   W.lengthOfRoad = () => W.pathCells * WEAR_CELL * WEAR_CELL / 3.2;
-  /** Rebuild the walked grid and counts after a save is loaded. */
+  /** Rebuild walked grid and counts after a load. */
   W.reindex = () => {
     walked.fill(0); W.pathCells = 0;
     for (let k = 0; k < g.length; k++) note(k, 0, g[k]);

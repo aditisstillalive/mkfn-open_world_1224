@@ -1,11 +1,11 @@
-// The map, painted from the world's heightfield, wear and mist: relief, water, inked paths, blank mist.
+// The map, painted from heightfield, wear and mist: relief, water, inked paths, blank mist.
 import { PLACES, REGIONS, BRIDGE_SITES, FORDS, WORLD_SIZE } from '../data/places.js';
 import { BENT, PATH, ROAD } from '../world/wear.js';
 
 export const MAP_RES = 512;
 const PAPER = [233, 220, 188];
 
-/** Relief, water and contours once, as an ImageData-sized byte array (RGBA). */
+/** Relief, water and contours, once, as RGBA bytes. */
 export function paintBase(T) {
   const px = new Uint8ClampedArray(MAP_RES * MAP_RES * 4), s = WORLD_SIZE / MAP_RES;
   for (let j = 0; j < MAP_RES; j++) for (let i = 0; i < MAP_RES; i++) {
@@ -22,7 +22,7 @@ export function paintBase(T) {
   return px;
 }
 
-/** Relief + mist + worn ground, composited into `out` (RGBA) each time the map refreshes. */
+/** Relief + mist + worn ground into `out` on each refresh. */
 export function compositeMap(base, wear, fog, out) {
   const wr = wear.res / MAP_RES, fr = fog.res / MAP_RES, top = new Uint8Array(MAP_RES * MAP_RES);
   for (let j = 0; j < MAP_RES; j++) for (let i = 0; i < MAP_RES; i++) {
@@ -30,7 +30,7 @@ export function compositeMap(base, wear, fog, out) {
     for (let b = 0; b < wr; b++) for (let a = 0; a < wr; a++) w = Math.max(w, wear.grid[(j * wr + b) * wear.res + i * wr + a]);
     top[j * MAP_RES + i] = w;
   }
-  // paths and roads inked a pixel wider each side to read at a glance
+  // paths inked a pixel wider each side
   for (let j = 0; j < MAP_RES; j++) for (let i = 0; i < MAP_RES; i++) {
     const k = (j * MAP_RES + i) * 4;
     let w = top[j * MAP_RES + i];
@@ -45,12 +45,12 @@ export function compositeMap(base, wear, fog, out) {
 
 const ICONS = { village: '⌂', greattree: '♣', windmill: '✣', stones: '⁘', arch: '∩', belltower: '♜', beacon: '♨', stilthut: '⌂', obelisk: '▲', barrow: '◠', tower: '♜', shrine: '✚', lighthouse: '☀', summit: '▲' };
 
-/** Ink places, bridges, fords, region names and the walker onto a 2D context at `scale`. */
+/** Ink places, bridges, fords, regions and the walker at `scale`. */
 export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
   const S = (v) => v * scale, I = opts.labels ? 1.5 : 1; // the full map: icons 1.5x, names 1.4x
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  // a label tries spots round its mark; dropped (unless `must`) if all overlap
+  // a label tries spots round its mark, else drops (unless `must`)
   const taken = [];
   const place = (text, x, y, spots, must) => {
     const w = ctx.measureText(text).width + 6, hh = parseFloat(ctx.font.match(/(\d+(\.\d+)?)px/)[1]) + 2;
@@ -81,7 +81,7 @@ export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
   }
   if (opts.labels) for (const big of [true, false]) for (const p of PLACES) {
     if ((p.kind === 'village') !== big || !(opts.all || g.S.visited[p.id] || g.fog.at(p.x, p.z) > 0.4)) continue;
-    // the ending map names only the villages and the cairns you raised, larger
+    // the ending names only villages and your cairns, larger
     if (opts.all && !big && (g.S.cairns[p.id] || 0) < 5) continue;
     const d = Math.max(11, S(40 * I)), k = opts.all ? 1.75 : 1.4;
     ctx.font = `${big ? 'bold ' : 'italic '}${Math.max(11, S((big ? 32 : 25) * k))}px Georgia, serif`;

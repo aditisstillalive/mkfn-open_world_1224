@@ -1,4 +1,4 @@
-// Woods, boulders, gorse, reeds and near grass, drawn instanced, placed by each region's data.
+// Woods, boulders, gorse, reeds and near grass, instanced per region's data.
 import { MeshBuilder } from './meshBuilder.js';
 import { makeRng, fbm } from '../core/noise.js';
 import { REGIONS, PLACES, FORDS } from '../data/places.js';
@@ -16,7 +16,7 @@ export function scatterMeshes() {
   const reeds = new MeshBuilder();
   for (let i = 0; i < 7; i++) { const a = i * 0.9, r = 0.3 + (i % 3) * 0.25; reeds.at(Math.cos(a) * r, 0, Math.sin(a) * r, a, 1, 0.12 * (i % 2 ? 1 : -1)).box(0, 0, 0, 0.06, 1.8 + (i % 3) * 0.4, 0.06, [0.55, 0.52, 0.3]).box(0, 1.9, 0, 0.12, 0.35, 0.12, [0.4, 0.28, 0.16]).at(); }
   const tuft = new MeshBuilder(), W = [1, 1, 1];
-  // a clump of thin blades leaning out from its root
+  // thin blades leaning out from a root
   for (let i = 0; i < 5; i++) {
     const a = i * 2.4, r = 0.05 + (i % 3) * 0.05, c = Math.cos(a), sn = Math.sin(a), h = 0.75 + (i % 4) * 0.12, lean = 0.22 + (i % 2) * 0.12;
     tuft.tri([c * r - sn * 0.035, 0, sn * r + c * 0.035], [c * r + sn * 0.035, 0, sn * r - c * 0.035], [c * (r + lean), h, sn * (r + lean)], W);
@@ -24,11 +24,11 @@ export function scatterMeshes() {
   return Object.fromEntries(Object.entries({ pine, oak, birch, rock, gorse, reeds, tuft }).map(([k, b]) => [k, b.data()]));
 }
 
-/** Instance lists (x,y,z,yaw, scale,r,g,b, sway,0,0,0) for each scatter kind. */
+/** Instances (x,y,z,yaw, scale,r,g,b, sway,0,0,0) per scatter kind. */
 export function scatterInstances(T, seed = 5) {
   const rng = makeRng(seed), out = { pine: [], oak: [], birch: [], rock: [], gorse: [], reeds: [] };
   const clear = (x, z) => PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > (p.kind === 'village' ? 85 : 26)) && FORDS.every((f) => Math.hypot(f.x - x, f.z - z) > 30);
-  // each region's woods have their own cast: green commons, rusting moor, blue tarns
+  // each region's woods have their own cast
   const TINT = { commons: [1, 1, 0.95], fen: [1.05, 1.02, 0.75], downs: [1.08, 1.05, 0.85], bracken: [1.35, 0.92, 0.55], tarns: [0.78, 0.95, 1.05], fells: [0.9, 0.94, 0.9] };
   const add = (kind, x, z, s, sway, sink = 0.2) => {
     const v = 0.85 + rng() * 0.3, t = kind === 'rock' ? [1, 1, 1] : TINT[REGIONS[T.regionAt(x, z)].id];
@@ -65,7 +65,7 @@ export function grassAround(T, cx, cz, radius = 42) {
     const r = Math.hypot(x - cx, z - cz);
     if (r > radius || T.waterDepthAt(x, z) > 0) continue;
     const col = groundColor(T, x, z), y = T.heightAt(x, z), k = frac(Math.sin(i * 7.13 + j * 3.71) * 9631.17);
-    // steep or rocky ground breaks into angular rocks with grass between them
+    // rocky ground breaks into stones with grass between
     if (col[3] > 0.5 || T.slopeAt(x, z) > 0.6) {
       if (k < 0.4) stones.push(x, y - 0.2, z, jx * 6.28, 0.25 + jz * 0.55, 0.9, 0.88, 0.85, 0, 0, 0, 0);
       else for (let m = 0; m < 4; m++) {
@@ -74,7 +74,7 @@ export function grassAround(T, cx, cz, radius = 42) {
       }
       continue;
     }
-    // in a field: wheat stalks, bare plough, short green crop
+    // fields: wheat, bare plough, short green
     const crop = fieldAt(x, z)?.crop;
     if (crop) {
       if (crop !== 'plough') out.push(x, y - 0.05, z, jx * 6.28, crop === 'wheat' ? 0.5 + jz * 0.15 : 0.22, ...(crop === 'wheat' ? [0.86, 0.72, 0.36] : [0.42, 0.6, 0.24]), 0, 0, 0, 0);

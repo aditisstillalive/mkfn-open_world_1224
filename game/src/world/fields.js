@@ -1,5 +1,5 @@
-// Fields round each village: a tilted grid of strips (wheat, plough, green crop or meadow) closed by hedges,
-// read by the terrain shader (as a crop grid), the scatter, the hedge mesh and the grazing sheep.
+// Fields round each village: a tilted grid of hedged strips (wheat, plough, green or meadow), read by the
+// terrain shader, the scatter, the hedges and the sheep.
 import { PLACES } from '../data/places.js';
 
 export const FIELD_CELL = [34, 22], FIELD_GRID = [16, 20], CROPS = ['', 'wheat', 'plough', 'green'];
@@ -8,13 +8,13 @@ export const FIELD_VILLAGES = PLACES.filter((p) => p.kind === 'village').map((p,
 const hash = (i, j, n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); };
 const at = (n, u, v) => { const { p, a } = FIELD_VILLAGES[n], c = Math.cos(a), s = Math.sin(a); return [p.x + u * CW * c + v * CH * s, p.z - u * CW * s + v * CH * c]; };
 
-/** Crop (0 meadow, 1 wheat, 2 plough, 3 green) of cell (i, j) round village n; 0 outside the ring. */
+/** Crop (0 meadow, 1 wheat, 2 plough, 3 green) of cell (i, j) of village n. */
 export function cropOf(n, i, j) {
   const [x, z] = at(n, i + 0.5, j + 0.5), { p } = FIELD_VILLAGES[n], r = Math.hypot(x - p.x, z - p.z);
   return r > R0 && r < R1 ? [0, 0, 1, 1, 2, 3, 3, 0][Math.floor(hash(i, j, n) * 8)] : 0;
 }
 
-/** The field at (x, z): its crop name ('' for meadow), or null outside every village's ring. */
+/** The field at (x, z): its crop ('' meadow), or null outside the rings. */
 export function fieldAt(x, z) {
   for (const [n, { p, a }] of FIELD_VILLAGES.entries()) {
     const dx = x - p.x, dz = z - p.z, r = Math.hypot(dx, dz);
@@ -24,7 +24,7 @@ export function fieldAt(x, z) {
   return null;
 }
 
-/** Crop grid for the shader: FIELD_GRID cells per village side by side, one byte each. */
+/** Crop grid for the shader: villages side by side, a byte a cell. */
 export function cropGrid() {
   const [gw, gh] = FIELD_GRID, out = new Uint8Array(gw * FIELD_VILLAGES.length * gh);
   for (let n = 0; n < FIELD_VILLAGES.length; n++) for (let j = 0; j < gh; j++) for (let i = 0; i < gw; i++) out[j * gw * FIELD_VILLAGES.length + n * gw + i] = cropOf(n, i - gw / 2, j - gh / 2) * 60;

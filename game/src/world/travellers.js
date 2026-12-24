@@ -1,4 +1,4 @@
-// Travellers: folk who walk each link back and forth, wearing it into road.
+// Travellers walk each link back and forth, wearing it into road.
 import { FOLK, GOODS } from '../data/folk.js';
 import { placeById, PLACES } from '../data/places.js';
 import { pathLength } from './roadNetwork.js';
@@ -46,7 +46,7 @@ function placeOnPath(tr, path) {
   }
 }
 
-/** Advance travellers, spawning more on busy links; returns event lines. */
+/** Advance travellers, spawning on busy links; returns event lines. */
 export function stepTravellers(TR, S, world, dt) {
   const events = [];
   TR.spawnClock -= dt;

@@ -1,4 +1,4 @@
-// How the upland answers your walking: visits, cairns, links, lamps, markets and bridges.
+// How the upland answers walking: visits, cairns, links, lamps, markets, bridges.
 import { PLACES, BRIDGE_SITES, RIVERS, placeById } from '../data/places.js';
 import { floodTerritories, territoryContacts, contactPath, ownerNear, linkedGroups, pathLength, NET_CELL } from './roadNetwork.js';
 import { ROAD } from './wear.js';
@@ -20,7 +20,7 @@ export function bridgeGeometry(site) {
   return { x: site.x, z: site.z, ax: -(b[1] - a[1]) / l, az: (b[0] - a[0]) / l, half: r.width * 0.5 + 14, width: 8 };
 }
 
-/** Deck heights (arched bank to bank) and bridgeAt(x, z) for built bridges. */
+/** Arched deck heights and bridgeAt(x, z) for built bridges. */
 export function makeBridgeLookup(S, terrain) {
   const geo = BRIDGE_SITES.map((s) => ({ site: s, g: bridgeGeometry(s) }));
   for (const o of geo) {
@@ -58,7 +58,7 @@ export function addCairnStone(S, x, z, fog) {
   return null;
 }
 
-/** Re-read trodden ground for links, bridge sites and markets; returns event lines. */
+/** Re-read ground for links, bridges and markets; returns event lines. */
 export function updateNetwork(S, wear, bridgeMask, F) {
   const events = [], reached = PLACES.filter((p) => S.visited[p.id]);
   floodTerritories(wear.walked, bridgeMask, reached.map((p) => ({ x: p.x, z: p.z, r: p.kind === 'village' ? 64 : 30 })), F);
@@ -90,7 +90,7 @@ export function noteTrip(S, key) {
   return lightLink(L) ? `Lamps go up along the road from ${placeById(L.a).name} to ${placeById(L.b).name}.` : null;
 }
 
-/** Lamps go up (once) on a busy link with a village at one end; true when they do. */
+/** Lamps go up once on a busy link from a village; true when they do. */
 export function lightLink(L) {
   if (L.lamps.length || L.trips < LAMP_TRIPS || ![L.a, L.b].some((id) => placeById(id).kind === 'village')) return false;
   L.lamps = lampsAlong(L.path);
@@ -114,7 +114,7 @@ export function stepBridges(S, dt, wear, lookup) {
     const v = S.bridges[o.site.id];
     if (v === undefined || v >= 1) continue;
     if ((S.bridges[o.site.id] = Math.min(1, v + dt / 45)) < 1) continue;
-    // pave the approaches on each bank, not the riverbed
+    // pave each bank's approach, not the riverbed
     const g = o.g, at = (sd, d) => [g.x + sd * g.ax * (g.half + d), g.z + sd * g.az * (g.half + d)];
     for (const sd of [-1, 1]) wear.trace(...at(sd, -1), ...at(sd, 14), 2.4, 400, ROAD);
     events.push(`${o.site.name} is finished. The far bank is open.`);

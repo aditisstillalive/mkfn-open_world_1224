@@ -29,7 +29,7 @@ export function createRenderer(canvas, g) {
   R.water = makeMesh(gl, buildWaterData(T, TARNS));
   R.wearTex = makeByteTexture(gl, WEAR_RES, g.wear.grid);
   R.mistTex = makeByteTexture(gl, FOG_RES, g.fog.grid);
-  // ground height on an 8 m grid: the mist bank's floor and the land shadows' ground
+  // ground height on an 8 m grid, for mist and shadows
   const hts = new Float32Array(256 * 256);
   for (let k = 0; k < hts.length; k++) hts[k] = T.heightAt((k % 256 + 0.5) * 8, (Math.floor(k / 256) + 0.5) * 8);
   R.heightTex = makeByteTexture(gl, 256, hts, true);
@@ -42,7 +42,7 @@ export function createRenderer(canvas, g) {
   R.sky = makeMesh(gl, new Float32Array([-1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0, 0, 0, 0]));
   R.scatter = Object.keys(si).map((k) => { const m = makeMesh(gl, sm[k]); setInstances(gl, m, si[k]); return m; });
   R.scatterCount = Object.values(si).reduce((n, a) => n + a.length / 12, 0);
-  // the woods' shadows: pine, oak and birch, only those within 340 m of the eye
+  // tree shadows: only within 340 m of the eye
   R.treeShade = Object.keys(si).slice(0, 3).map((k) => ({ m: makeMesh(gl, sm[k]), all: si[k] }));
   R.tuft = makeMesh(gl, sm.tuft); R.stone = makeMesh(gl, sm.rock);
   R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.78, 0.68, 0.52], 5, 0.75).data());
@@ -80,8 +80,7 @@ function frustumPlanes(m) {
 }
 
 /** Render one frame of game state `g` from camera `cam`; returns the viewProj for HUD projection. */
-/** Hedges, haystacks and the odd oak, left out where the ground is worn: one mesh per village (or village `only`),
- *  keeping its hedge pieces so a walk through can open them. */
+/** Hedges, haystacks and oaks, not on worn ground: a mesh per village (or `only`), its pieces kept to reopen. */
 function buildHedges(R, g, only = -1) {
   const T = g.terrain, { runs, stacks } = R.fields, worn = (x, z) => g.wear.at(x, z) > 30;
   PLACES.filter((p) => p.kind === 'village').forEach((v, vi) => {
@@ -104,7 +103,7 @@ function buildHedges(R, g, only = -1) {
   });
 }
 
-/** Once a second: rebuild a village's hedges if the walker has worn through one. */
+/** Once a second: rebuild hedges the walker wore through. */
 function hedgesFollowWear(R, g) {
   if ((R.hedgeClock = (R.hedgeClock || 0) + 1) % 60) return;
   const p = g.player;
@@ -115,20 +114,20 @@ function hedgesFollowWear(R, g) {
 }
 
 const CAIRN_TURN = 0.05;
-// the look-out's pointing pose: the left arm raised to the side, so the body turns this far right of the mark
+// the look-out's pose: left arm raised to the side, the body turned this far right of the mark
 const POINT = { armL: -1.7, armR: 0.4, look: 0.35 }, POINT_TURN = 1.82;
 
 export function drawFrame(R, g, cam, w, h) {
   const { gl, P } = R, L = g.light, T = g.terrain, links = Object.values(g.S.links);
   if (R.canvas.width !== w || R.canvas.height !== h) { R.canvas.width = w; R.canvas.height = h; }
   gl.viewport(0, 0, w, h);
-  // the camera's axes (rolled in a gallop), for the sky's rays
+  // camera axes (rolled in a gallop) for the sky
   const f = cam.look.map((v, i) => v - cam.eye[i]), fl = Math.hypot(...f), ty = Math.tan(cam.fov / 2), cr = Math.cos(cam.roll || 0), sr = Math.sin(cam.roll || 0);
   const fw = f.map((v) => v / fl), rl = Math.hypot(fw[0], fw[2]), rh = [-fw[2] / rl, 0, fw[0] / rl], uh = [rh[1] * fw[2] - rh[2] * fw[1], rh[2] * fw[0] - rh[0] * fw[2], rh[0] * fw[1] - rh[1] * fw[0]];
   const rt = rh.map((v, i) => v * cr - uh[i] * sr), up = uh.map((v, i) => v * cr + rh[i] * sr);
   const vp = mat4.mul(mat4.perspective(cam.fov, w / h, 0.4, 4200), mat4.lookAt(cam.eye, cam.look, [rh[0] * sr, cr, rh[2] * sr])), inFrustum = frustumPlanes(vp);
   R.stats.draws = 0;
-  // only the worn rectangle since last frame is re-sent
+  // re-send only the newly worn rectangle
   const d = g.wear.dirty;
   if (d.x1 >= d.x0) { updateByteTexture(gl, R.wearTex, WEAR_RES, g.wear.grid, d.x0, d.z0, d.x1, d.z1); g.wear.clearDirty(); }
   if (g.fog.changed) { updateByteTexture(gl, R.mistTex, FOG_RES, g.fog.grid); g.fog.changed = false; }
@@ -149,7 +148,7 @@ export function drawFrame(R, g, cam, w, h) {
   R.stats.tris = drawTerrain(gl, R.terrain, cam.eye, inFrustum);
   common(P.scatter);
   for (const m of R.scatter) drawMesh(gl, m);
-  // lamps along busy links, instanced through the scatter shader
+  // lamps on busy links, through the scatter shader
   const lampKey = links.map((Lk) => Lk.lamps.length).join(',');
   if (lampKey !== R.lampKey) {
     R.lampKey = lampKey; buildHedges(R, g); const inst = [];
@@ -165,7 +164,7 @@ export function drawFrame(R, g, cam, w, h) {
   }
   if (R.stone.instances) drawMesh(gl, R.stone);
   common(P.grass, { uPlayer: [p.x, p.y, p.z] }); drawMesh(gl, R.tuft);
-  // models; glows gather as (x, y, z, 0, 0, 0, r, g, b, size) vertices
+  // models; glows gather as (x,y,z, 0,0,0, r,g,b, size)
   const mu = common(P.model, { uPool: R.pools || new Float32Array(48) }), glow = [], land = [];
   const addGlow = (x, y, z, r, gr, b, s) => glow.push(x, y, z, 0, 0, 0, r, gr, b, s);
   const draw = (mesh, M, baseY, mistOff = 0) => {
@@ -186,7 +185,7 @@ export function drawFrame(R, g, cam, w, h) {
       if (near) shadows.push(part.m, mat4.mul(flat, M), y);
     }
   };
-  // the task in hand stands clear of the mist under a turning gold marker
+  // the task stands clear of the mist under a gold marker
   const task = currentTask(g.tasks, g);
   for (const pl of PLACES) {
     const ground = T.heightAt(pl.x, pl.z), pm = placeModel(R, g, pl), aim = task && task.kind !== 'curio' && Math.hypot(task.x - pl.x, task.z - pl.z) < 30;
@@ -195,7 +194,7 @@ export function drawFrame(R, g, cam, w, h) {
     if (aim) { const d = Math.hypot(pl.x - cam.eye[0], pl.z - cam.eye[2]); draw(R.marker, mat4.trs(pl.x, ground + pm.h * sc + 4 + d * 0.02, pl.z, g.time, 0, Math.max(0.8, d / 260)), -1e4, 1); }
     for (const q of pm.glow) addGlow(pl.x + q[0] * sc, ground + q[1] * sc, pl.z + q[2] * sc, q[3], q[4], q[5], q[6] * sc);
     if (pl.kind === 'windmill') draw(R.sails, mat4.trs(pl.x, ground + 12.9 * sc, pl.z + 3.75 * sc, 0, 0, sc, g.time * 0.7), ground, mist);
-    // a landmark's cairn stands toward the nearest village, where the look-out faces
+    // a landmark's cairn faces the nearest village
     const [cx, cz] = R.cairnAt[pl.id] ||= village ? [pl.x, pl.z + 12] : (() => {
       const v = PLACES.filter((q) => q.kind === 'village').sort((a, b) => Math.hypot(a.x - pl.x, a.z - pl.z) - Math.hypot(b.x - pl.x, b.z - pl.z))[0], l = Math.hypot(v.x - pl.x, v.z - pl.z);
       // a ring's cairn stands at its brow, just aside of the way down
@@ -209,7 +208,7 @@ export function drawFrame(R, g, cam, w, h) {
     }
   }
   draw(R.fords, mat4.trs(0, 0, 0, 0), 0);
-  // hedges stand low, so unseen mist covers them whole
+  // unseen mist covers hedges whole
   const I = mat4.trs(0, 0, 0, 0);
   for (const h of R.hedges) if (inFrustum(h.x, h.y, h.z, 200) && Math.hypot(h.x - cam.eye[0], h.z - cam.eye[2]) < 700) { draw(h.m, I, 1e4); land.push(h.m, I); }
   for (const o of g.bridges.geo) {
@@ -243,7 +242,7 @@ export function drawFrame(R, g, cam, w, h) {
   for (const v of g.villagers) figure(R.folk[v.type.id], v.x, T.heightAt(v.x, v.z), v.z, v.heading + Math.sin(g.time * 0.3 + v.x) * 0.6, g.time * 1.5, 0.15);
   const q = p.pony;
   figure(R.pony, q.x, q.y, q.z, q.heading, q.stride * 1.15, Math.min(1, q.speed / 4));
-  // a fast pony kicks up dust on worn ground (in water, the shader draws foam)
+  // a fast pony kicks up dust on worn ground
   const wet = T.waterDepthAt(q.x, q.z) > 0.05;
   if (q.speed > 4 && !wet && g.wear.at(q.x, q.z) > 90) {
     const sh = Math.sin(q.heading), ch = Math.cos(q.heading), y0 = q.y, at = (back, side) => [q.x - sh * back + ch * side, q.z - ch * back - sh * side];
@@ -255,13 +254,13 @@ export function drawFrame(R, g, cam, w, h) {
   }
   if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, armL: -0.5, armR: -0.5 });
   else if (g.lookout) {
-    // at a look-out the walker points over the land: at the task when it is in view, else where the eye looks
+    // at a look-out the walker points: at the task if in view, else where the eye looks
     const view = Math.atan2(cam.look[0] - cam.eye[0], cam.look[2] - cam.eye[2]), to = task ? Math.atan2(task.x - p.x, task.z - p.z) : view;
     const mark = Math.abs(Math.atan2(Math.sin(to - view), Math.cos(to - view))) < 0.6 ? to : view;
     figure(R.hero, p.x, p.y, p.z, mark + POINT_TURN, 0, 0, POINT);
   } else figure(R.hero, p.x, p.y, p.z, p.heading, p.stride * 2.3, Math.min(1, p.speed / 3.5) * (p.gait === 'run' ? 1.3 : 1));
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
-  // shadows: the stencil keeps overlapping parts from darkening twice
+  // shadows: the stencil stops overlaps darkening twice
   const shade = 0.42 * Math.min(1, Math.max(...L.sunColor)) * (1 - L.night);
   // a low sun throws the land's shadows long
   const lands = 0.3 * Math.min(1, Math.max(0, (L.elev + 0.06) * 12));
@@ -291,7 +290,7 @@ export function drawFrame(R, g, cam, w, h) {
   common(P.water, { uZenith: L.zenith, uHorizon: L.horizon, uSplash: [q.x, q.z, q.heading, wade ? Math.min(1, (q.speed - 4) / 3) : 0] });
   drawMesh(gl, R.water);
   for (const Lk of links) for (const [x, z] of Lk.lamps) addGlow(x + 0.6, T.heightAt(x, z) + 2.38, z, 1, 0.78, 0.42, 3.2);
-  // the twelve lights nearest the eye light the ground next frame
+  // the 12 nearest lights pool on the ground next frame
   const near = [];
   for (let k = 0; k < glow.length; k += 10) if (glow[k + 9] > 1.8) near.push([Math.hypot(glow[k] - cam.eye[0], glow[k + 2] - cam.eye[2]), k]);
   near.sort((a, b) => a[0] - b[0]);

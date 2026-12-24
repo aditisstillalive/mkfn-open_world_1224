@@ -1,4 +1,4 @@
-// GLSL for every pass; terrain reads the wear and mist textures, and all share light and fog.
+// GLSL for every pass, sharing light and fog.
 
 const NOISE = `
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -19,8 +19,8 @@ vec3 distanceFog(vec3 c, vec3 wp) {
   return mix(c, fc, clamp(f, 0.0, 1.0));
 }
 float unseen(vec2 xz) { return (1.0 - smoothstep(0.25, 0.85, texture(uMist, xz / 2048.0).r)) * (1.0 - 0.75 * smoothstep(380.0, 1100.0, length(xz - uCam.xz))); }
-// mist gathered along the view ray where it runs low (under ~20 m) over unseen ground: a bank that hides what
-// stands low behind it, while tall landmarks and far hills rise above it
+// mist along the view ray where it runs low (< ~20 m) over unseen ground: a bank that hides what
+// stands low, while landmarks and far hills rise above it
 float mistAlong(vec3 wp) {
   vec3 d = wp - uCam; float m = 0.0;
   for (int i = 0; i < 6; i++) { float t = (float(i) + 0.5) / 6.0; vec3 p = uCam + d * t;
@@ -34,7 +34,7 @@ vec3 light(vec3 col, vec3 n) {
   return col * (uAmb * sky + uSunCol * d * 1.15);
 }`;
 
-// attribute locations are bound by name in makeProgram
+// attributes bound by name in makeProgram
 const VS = `${COMMON}
 in vec3 aPos, aNor; in vec4 aCol, aInst, aInst2, aInst3; out vec3 vPos, vNor; out vec4 vCol;`;
 const FS = `${COMMON}
@@ -46,13 +46,13 @@ const litFS = (pre, k) => `${FS}${pre}
 void main() {
   vec3 n = normalize(vNor), v = normalize(uCam - vPos);
   vec3 c = light(vCol.rgb, n) + vCol.rgb * vCol.a * (0.25 + 0.85 * uNight);
-  // warm rim where a form turns away from the eye, strongest against a low sun
+  // warm rim, strongest against a low sun
   c += uSunCol * pow(1.0 - max(dot(n, v), 0.0), 3.0) * (0.12 + 0.9 * max(dot(-v, uSun), 0.0)) * 0.8;
   ${fogged(k)}
 }`;
 
-// also used for water, which reads only vPos and vCol
-// the terrain picks, per vertex, the village whose ring of fields it lies in (or -1)
+// water uses it too (vPos, vCol)
+// per vertex, the village whose ring of fields it lies in (or -1)
 const TERRAIN_VS = `${VS}
 uniform vec4 uVil[6]; flat out int vVil;
 void main() {
@@ -66,7 +66,7 @@ void main() {
   vec2 uv = vPos.xz / 2048.0;
   float n1 = vnoise(vPos.xz * 0.35), n2 = vnoise(vPos.xz * 0.05);
   vec3 base = vCol.rgb * (0.88 + 0.2 * n2 + 0.08 * n1);
-  // a village's strip fields: crop from its grid, rows along each strip, soft by the hedges
+  // strip fields: crop from the grid, rows along each strip
   if (vVil >= 0) {
     int n = vVil; vec2 d = vPos.xz - uVil[n].xy; float r = length(d);
     vec2 q = vec2(d.x * uVil[n].z - d.y * uVil[n].w, d.x * uVil[n].w + d.y * uVil[n].z) / vec2(34.0, 22.0), cell = floor(q), f = q - cell;
@@ -78,7 +78,7 @@ void main() {
       base = mix(base, crop * rows * (0.92 + 0.16 * n1), 0.88 * smoothstep(0.5, 1.8, edge) * (1.0 - vCol.a));
     }
   }
-  // grass → bent → earth → road; busy wear nearby hides bent grass by roads, and on a road's core
+  // grass → bent → earth → road; busy wear hides bent grass by roads and on a road's core
   // two soft wheel lines, one each side of the road's crown
   float w = texture(uWear, uv).r, n3 = vnoise(vPos.xz * 1.7), n4 = vnoise(vPos.xz * 4.3), grain = n1 * 0.6 + n3 * 0.4;
   float near = w, ws = w;
@@ -110,7 +110,7 @@ void main() {
   ${fogged('max(unseen(vPos.xz) * (0.62 + 0.3 * wisp), 0.92 * mistAlong(vPos))')}
 }`;
 
-// uDrop > 0 casts a vertex along the sun onto the ground: a long shadow over the land
+// uDrop > 0 casts a vertex along the sun onto the ground
 const DROP = `uniform float uDrop;
 vec3 drop(vec3 w) { if (uDrop == 0.0) return w; vec3 q = w - uSun * (w.y - texture(uHeight, w.xz / 2048.0).r) / max(uSun.y, 0.15);
   return vec3(q.x, texture(uHeight, q.xz / 2048.0).r + 0.3, q.z); }`;
@@ -120,13 +120,13 @@ void main() { vec4 wp = uModel * vec4(aPos, 1.0); wp.xyz = drop(wp.xyz); vPos = 
 
 // lamplight spills onto walls and people
 const POOLS = '  c += pool(vPos, vCol.rgb * vec3(0.42, 0.29, 0.14), 0.8);\n';
-// uShadow > 0 draws the model as its cool cast shadow, fading with distance
+// uShadow > 0 draws the model as its cast shadow
 const SHADE = 'void main() {\n  if (uShadow > 0.0) { o = vec4(0.06, 0.09, 0.2, uShadow * (1.0 - smoothstep(250.0, 800.0, length(vPos - uCam)))); return; }';
 const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow;',
   'max(unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * 0.6, 0.92 * mistAlong(vPos)) * (1.0 - uMistOff)')
   .replace('void main() {', SHADE).replace('  c += uSunCol', POOLS + '  c += uSunCol');
 
-// aInst = (x, y, z, yaw), aInst2 = (scale, r, g, b), aInst3 = (sway, _, _, _)
+// aInst (x,y,z,yaw), aInst2 (scale,r,g,b), aInst3 (sway)
 const SCATTER_VS = `${VS}${DROP}
 void main() {
   float c = cos(aInst.w), s = sin(aInst.w);
@@ -142,12 +142,12 @@ void main() {
 // trees rise out of the mist bank as the land does
 const SCATTER_FS = litFS('\nuniform float uShadow;', 'max(unseen(vPos.xz) * 0.7 * (1.0 - 0.75 * smoothstep(1.0, 12.0, vPos.y - texture(uHeight, vPos.xz / 2048.0).r)), 0.92 * mistAlong(vPos))').replace('void main() {', SHADE);
 
-// grass tufts near the walker; worn ground flattens and shortens them
+// grass near the walker; wear flattens it
 const GRASS_VS = `${COMMON}
 in vec3 aPos; in vec4 aCol, aInst, aInst2; uniform vec3 uPlayer;
 out vec3 vPos, vCol; out float vFade;
 void main() {
-  // tufts give way unevenly, so grass breaks the edge of a path
+  // tufts give way unevenly at a path's edge
   float keep = 1.0 - smoothstep(0.08, 0.6, texture(uWear, aInst.xz / 2048.0).r + (hash(aInst.xz) - 0.5) * 0.35);
   float press = smoothstep(1.8, 0.4, length(aInst.xz - uPlayer.xz));
   float h = aPos.y * aInst2.x * keep * (1.0 - 0.7 * press);
@@ -170,8 +170,7 @@ const WATER_FS = `${COMMON}
 uniform vec3 uZenith, uHorizon; uniform vec4 uSplash;
 in vec3 vPos; in vec4 vCol; out vec4 o;
 void main() {
-  // two drifting ripple layers tilt the normal; the surface mirrors the sky at the reflected angle,
-  // and running water (vCol.a) breaks into foam where the ripples crest
+  // two ripple layers tilt the normal to mirror the sky; running water (vCol.a) foams at the crests
   vec2 q = vPos.xz * 0.3 + vec2(uTime * 0.5 * vCol.a, uTime * 0.11), q2 = vPos.xz * vec2(1.1, 0.8) - vec2(uTime * 0.21, uTime * 0.9 * vCol.a);
   float r1 = vnoise(q), r2 = vnoise(q2);
   vec3 n = normalize(vec3((r1 - 0.5) + (r2 - 0.5) * 0.6, 2.2, (vnoise(q + 7.3) - 0.5) + (vnoise(q2 + 3.1) - 0.5) * 0.6));
@@ -195,7 +194,7 @@ void main() {
     c *= 1.0 - 0.6 * exp(-dot(sd, sd) * 0.7) * uSplash.w;
   }
   foam = max(foam, max(smoothstep(0.82, 0.95, r1 * 0.6 + r2 * 0.6) * min(1.0, vCol.a) * 0.35, clamp(vCol.a - 1.0, 0.0, 1.0) * (0.45 + 0.4 * r2)));
-  // foam and glints fade with distance; the mist bank lies over water too
+  // foam and glints fade far off; mist lies on water too
   float near = 1.0 - smoothstep(150.0, 600.0, length(vPos - uCam));
   c = mix(c, vec3(0.92, 0.94, 0.94) * (uAmb + uSunCol * 0.7), foam * 0.9 * near);
   c = mix(vec3(0.22, 0.27, 0.24) * (uAmb + uSunCol * 0.6), c, near);
@@ -219,7 +218,7 @@ void main() {
   c = mix(c, uFogCol, smoothstep(0.12, -0.02, t));
   float sd = max(dot(dir, uSun), 0.0);
   c += uSunCol * (smoothstep(0.99984, 0.99991, sd) * 7.0 + pow(sd, 900.0) * 0.8 + pow(sd, 12.0) * 0.35 + pow(sd, 3.0) * 0.12 * uDusk);
-  // at night the light comes from the moon: a pale disc with a soft ring
+  // at night a pale moon with a soft ring
   c += vec3(0.85, 0.9, 1.0) * uNight * (smoothstep(0.99955, 0.9997, sd) * 1.6 + pow(sd, 220.0) * 0.12);
   if (t > 0.0) {
     vec2 uv = dir.xz / (t + 0.12) * 1.3 + vec2(uTime * 0.004, uTime * 0.0015);
@@ -235,7 +234,7 @@ void main() {
   o = vec4(c, 1.0);
 }`;
 
-// glow points (lamps, windows, lanterns), drawn additively
+// glow points (lamps, windows), additive
 const GLOW_VS = `
 uniform mat4 uViewProj; uniform float uScreenH; uniform vec3 uCam;
 in vec3 aPos; in vec4 aCol; out vec4 vCol;

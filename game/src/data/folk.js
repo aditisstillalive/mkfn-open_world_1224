@@ -1,4 +1,4 @@
-// The hero and 10 traveller types (coatLen 0 = jerkin, 1 = robe; hat, prop pick a shape).
+// The hero and 10 traveller types (coatLen 0 jerkin … 1 robe; hat and prop pick shapes).
 
 export const HERO = {
   id: 'wayfarer', name: 'You, the Wayfarer', height: 1.82, build: 1.05, coat: [0.16, 0.42, 0.44], coatLen: 0.75,

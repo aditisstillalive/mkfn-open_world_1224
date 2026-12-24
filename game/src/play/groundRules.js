@@ -1,4 +1,4 @@
-// What the ground does to a traveller's pace: slope, bog, fords, worn road and rain.
+// The ground's effect on pace: slope, bog, fords, worn road, rain.
 import { WADE_DEPTH } from '../data/places.js';
 
 export const GAIT = {
@@ -8,7 +8,7 @@ export const GAIT = {
   gallop: { speed: 15, accel: 1.6, turn: 2.0, climb: 6.5, bog: 0.82, road: 0.8, maxGrade: 0.62 },
 };
 
-/** Pace factor, stamina cost and label for moving from (x,z) along (dx,dz). */
+/** Pace factor, stamina cost and label from (x,z) along (dx,dz). */
 export function groundAt(world, x, z, dx, dz, gaitName, rain = 0) {
   const T = world.terrain, g = GAIT[gaitName];
   const bridge = world.bridgeAt?.(x + dx, z + dz);

@@ -1,9 +1,9 @@
-// A tiny modelling kit: boxes, cylinders, spheres, lathes, limbs and roofs in a movable frame.
+// A modelling kit: boxes, cylinders, spheres, lathes, limbs, roofs in a movable frame.
 const TAU = Math.PI * 2, BOX_FACES = [[4, 7, 6, 5], [0, 1, 2, 3], [3, 2, 6, 7], [1, 0, 4, 5], [2, 1, 5, 6], [0, 3, 7, 4]];
 const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
 const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
 export const corners = (x, z) => [[-x, -z], [x, -z], [-x, z], [x, z]];
-/** Maps local (px, py, pz) to a footprint at (x, y, z) turned ry about the vertical. */
+/** Local (px, py, pz) to a footprint at (x, y, z) turned ry. */
 export const turn = (x, y, z, ry) => { const c = Math.cos(ry), s = Math.sin(ry); return (px, py, pz) => [x + c * px + s * pz, y + py, z - s * px + c * pz]; };
 
 export class MeshBuilder {
@@ -22,7 +22,6 @@ export class MeshBuilder {
     const n = cross(sub(b, a), sub(c, a)), l = Math.hypot(...n) || 1, N = n.map((q) => q / l);
     return this.triN(a, b, c, N, N, N, col, e);
   }
-  /** Smooth-shaded triangle with per-vertex normals. */
   triN(a, b, c, na, nb, nc, col, e = 0) {
     for (const [p, n] of [[a, na], [b, nb], [c, nc]]) {
       const P = this._xf(...p), N = this._xn(...n);
@@ -31,14 +30,14 @@ export class MeshBuilder {
     return this;
   }
   quad(a, b, c, d, col, e) { return this.tri(a, b, c, col, e).tri(a, c, d, col, e); }
-  /** Box standing on (x,y,z), size sx·sy·sz, turned ry about its own centre. */
+  /** Box on (x,y,z), sx·sy·sz, turned ry. */
   box(x, y, z, sx, sy, sz, col, e = 0, ry = 0) {
     const hx = sx / 2, hz = sz / 2, P = turn(x, y, z, ry);
     const p = [0, sy].flatMap((py) => [P(-hx, py, -hz), P(hx, py, -hz), P(hx, py, hz), P(-hx, py, hz)]);
     for (const f of BOX_FACES) this.quad(...f.map((i) => p[i]), col, e);
     return this;
   }
-  /** Tapered cylinder (r1 at the base, r2 at the top; r2 = 0 makes a cone). */
+  /** Tapered cylinder (r1 base, r2 top; 0 a cone). */
   cyl(x, y, z, r1, r2, h, seg, col, e = 0, caps = true) {
     const rim = (i, r, dy) => { const a = (i / seg) * TAU; return [x + Math.cos(a) * r, y + dy, z + Math.sin(a) * r]; };
     const top = [x, y + h, z], base = [x, y, z];
@@ -50,7 +49,7 @@ export class MeshBuilder {
     }
     return this;
   }
-  /** Low sphere, squashed by sy, smooth-shaded. */
+  /** Low sphere, squashed by sy. */
   sphere(x, y, z, r, col, seg = 8, sy = 1, e = 0) {
     const rings = Math.max(3, seg >> 1);
     const P = (i, j) => { const th = (j / rings) * Math.PI, ph = (i / seg) * TAU; return [Math.sin(th) * Math.cos(ph), Math.cos(th), Math.sin(th) * Math.sin(ph)]; };
@@ -62,7 +61,7 @@ export class MeshBuilder {
     }
     return this;
   }
-  /** A profile [[radius, y], …] turned about the y axis; sx/sz make it oval, folds/fold ripple it. */
+  /** Profile [[radius, y], …] turned about y; sx/sz oval, folds/fold ripple. */
   lathe(x, y, z, prof, seg, col, { sx = 1, sz = 1, folds = 0, fold = 0 } = {}) {
     const m = prof.length - 1;
     const ring = (k, i) => {
@@ -83,7 +82,7 @@ export class MeshBuilder {
     if (bot[0] > 0) for (let i = 0; i < seg; i++) this.tri([x, y + bot[1], z], ring(0, i + 1), ring(0, i), col);
     return this;
   }
-  /** A tapered rounded limb from point a (radius r1) to point b (r2), with ball ends. */
+  /** A tapered limb from a (r1) to b (r2), ball-ended. */
   limb(a, b, r1, r2, col, seg = 7) {
     const d = sub(b, a), L = Math.hypot(...d), u = d.map((q) => q / L);
     let v = cross(u, Math.abs(u[1]) < 0.9 ? [0, 1, 0] : [1, 0, 0]); const lv = Math.hypot(...v); v = v.map((q) => q / lv); const w = cross(u, v);
@@ -96,7 +95,7 @@ export class MeshBuilder {
     const rs = Math.max(5, seg - 1);
     return this.sphere(...a, r1, col, rs).sphere(...b, r2, col, rs);
   }
-  /** Gable roof over a w·d footprint whose eaves sit at y, ridge h above, along local x. */
+  /** Gable roof over w·d, eaves at y, ridge h above, along x. */
   roof(x, y, z, w, d, h, col, ry = 0, over = 0.4) {
     const hx = w / 2 + over, hz = d / 2 + over, P = turn(x, y, z, ry), end = col.map((q) => q * 0.85);
     const a = P(-hx, 0, -hz), b = P(hx, 0, -hz), c = P(hx, 0, hz), dd = P(-hx, 0, hz), r0 = P(-hx, h, 0), r1 = P(hx, h, 0);

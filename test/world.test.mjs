@@ -172,3 +172,26 @@ test('fields: every village has cropped strips, hedged all round, and meadows wi
   for (const [x, z] of sheep) assert.ok(!fieldAt(x, z)?.crop, 'sheep graze meadow, never a crop');
   for (const { p } of FIELD_VILLAGES) assert.equal(fieldAt(p.x, p.z), null, 'no field in the village itself');
 });
+
+test('the game speaks at a cairn over walked roads, at a dry ford toward the task, and in a market village after dark', () => {
+  const said = (g, s) => g.messages.some((m) => m.text.startsWith(s));
+  // a road walked from Wendlow to the Kettle Stones brings travellers, and the fifth stone above it says so
+  let g = fresh();
+  const a = placeById('wendlow'), b = placeById('kettle');
+  g.wear.trace(a.x, a.z, b.x, b.z, 1.5, 22.5, 255); g.S.visited.kettle = true; rebuildNetwork(g);
+  for (let s = 0; s < 6 * 60; s++) advance(g, idle(), 1 / 60);
+  Object.assign(g.player, { x: b.x + 5, z: b.z });
+  for (let s = 0; s < 6 * 60 && !g.lookout; s++) advance(g, { ...idle(), hold: true }, 1 / 60);
+  assert.ok(said(g, 'You walked these roads into being.'));
+  // wading Cress Ford in fair weather toward the tracked cairn
+  g = fresh();
+  const f = { x: 1165, z: 1053 }, t = placeById('tarnby');
+  Object.assign(g.player, { x: f.x, z: f.z + 8, heading: Math.atan2(t.x - f.x, t.z - f.z - 8) }); g.tracked = 'cairn:tarnby';
+  advance(g, idle(), 1 / 60);
+  assert.ok(said(g, 'Cress Ford runs shallow today: the short way north-east to Tarnby.'));
+  // walking into Wendlow, a market village, at ten at night
+  g = fresh();
+  Object.assign(g.player, { x: a.x + 10, z: a.z }); g.S.markets.wendlow = true; g.sky.hour = 22; g.tracked = 'cairn:heronpost';
+  advance(g, idle(), 1 / 60);
+  assert.ok(said(g, "Wendlow trades by lamplight. Heron Post's cairn still waits to the north-east."));
+});

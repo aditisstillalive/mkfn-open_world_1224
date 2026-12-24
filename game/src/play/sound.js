@@ -1,4 +1,4 @@
-// Sound synthesised with WebAudio: wind, rain, footsteps, hooves and bells.
+// WebAudio sound: wind, rain, footsteps, hooves, bells.
 import { PLACES } from '../data/places.js';
 
 const STEP_SOUND = { grass: [900, 0.18, 0.05], 'trodden grass': [1100, 0.2, 0.05], path: [1500, 0.3, 0.04], road: [2400, 0.4, 0.035],

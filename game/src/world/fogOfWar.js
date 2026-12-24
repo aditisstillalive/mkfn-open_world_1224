@@ -1,4 +1,4 @@
-// The upland mist: a 256² grid (8 m cells) of what the player has seen.
+// The mist: a 256² grid (8 m cells) of what the player has seen.
 import { WORLD_SIZE } from '../data/places.js';
 
 export const FOG_RES = 256;
@@ -23,5 +23,5 @@ export function makeFog() {
   return F;
 }
 
-/** How far the walker sees through the mist: further from high ground. */
+/** Sight through the mist: further from high ground. */
 export const sightRadius = (heightAboveLocal) => 46 + Math.max(0, Math.min(140, heightAboveLocal * 1.4));

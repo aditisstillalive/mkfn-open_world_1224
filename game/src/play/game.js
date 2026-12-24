@@ -1,4 +1,4 @@
-// The whole game state and its fixed-step update (no DOM, so tests run what the browser runs).
+// Game state and its fixed-step update (no DOM, so tests run what the browser runs).
 import { makeTerrain } from '../world/terrain.js';
 import { makeWear } from '../world/wear.js';
 import { makeFog } from '../world/fogOfWar.js';
@@ -8,7 +8,7 @@ import { placeCurios } from '../world/curios.js';
 import { makePlayer, stepPlayer, toggleMount } from './player.js';
 import { makeSkyState, stepSky, skyLighting } from './weather.js';
 import { buildTasks, updateTasks, currentTask, updateCarrying } from './tasks.js';
-import { PLACES, REGIONS } from '../data/places.js';
+import { PLACES, REGIONS, FORDS, placeById } from '../data/places.js';
 import { makeRng } from '../core/noise.js';
 import { makeFloodScratch, linkedGroups, cellOf, NET_RES } from '../world/roadNetwork.js';
 
@@ -42,7 +42,7 @@ function markBridges(g) {
     for (let t = -b.half - 8; t <= b.half + 8; t += 2) g.bridgeMask[cellOf(b.z + b.az * t) * NET_RES + cellOf(b.x + b.ax * t)] = 1;
 }
 
-/** Re-read the network when walked ground, visits or bridges change. */
+/** Re-read the network after walking, visits or bridges. */
 export function rebuildNetwork(g, force = false) {
   const reached = Object.keys(g.S.visited).length, key = `${g.wear.version}|${reached}|${builtBridges(g)}`;
   if (!force && key === g.netKey) return false;
@@ -72,15 +72,11 @@ export function stepGame(g, input, dt) {
   if (input.pressed.mount) say(g, toggleMount(p));
   stepPlayer(p, input, g, dt);
   for (const place of noteVisits(g.S, p.x, p.z)) say(g, `You reach ${place.name}.${place.kind === 'village' ? '' : ' Hold E to stack its cairn.'}`);
-  // hold E beside a reached place: one stone each 0.6 s
+  // hold E at a reached place: a stone each 0.6 s
   if (!input.hold || p.mounted) g.stoneClock = 0.45;
-  else if ((g.stoneClock += dt) > 0.6) {
-    g.stoneClock = 0;
-    const r = addCairnStone(g.S, p.x, p.z, g.fog);
-    if (r?.stones === CAIRN_STONES) g.lookout = { t: 0 };
-    if (r) say(g, r.stones === CAIRN_STONES ? `The cairn at ${r.place.name} stands. The mist lifts from its hill for good.` : `Stone ${r.stones} of ${CAIRN_STONES} on the cairn.`);
-  }
-  // travellers you pass speak once; a region names itself as you enter
+  else if ((g.stoneClock += dt) > 0.6) { g.stoneClock = 0; stackStone(g); }
+  notice(g);
+  // travellers speak once as you pass; regions name themselves
   for (const tr of g.TR.list) if (!tr.spoke && tr.goods && Math.hypot(tr.x - p.x, tr.z - p.z) < 4) { tr.spoke = true; say(g, `${tr.type.name}: "${tr.type.says.replace('{goods}', tr.goods).replace('{to}', tr.to)}"`); }
   const reg = REGIONS[g.terrain.regionAt(p.x, p.z)];
   if (reg.id !== g.region) { if (g.region) say(g, `${reg.name}: ${reg.blurb}`); g.region = reg.id; }
@@ -93,6 +89,35 @@ export function stepGame(g, input, dt) {
   if (input.pressed.track) cycleTracked(g);
   for (const t of updateTasks(g.tasks, g)) say(g, `Task done: ${t.text}.`);
   if (!g.ended && (g.S.cairns.highcairn || 0) >= CAIRN_STONES) { g.ended = true; say(g, 'Highcairn stands. Open the map (M) to see the roads you made.'); }
+}
+
+/** A stone on the cairn here; the fifth earns a look-out, and a word if others walk the roads below. */
+export function stackStone(g) {
+  const r = addCairnStone(g.S, g.player.x, g.player.z, g.fog);
+  if (!r) return;
+  if (r.stones < CAIRN_STONES) return say(g, `Stone ${r.stones} of ${CAIRN_STONES} on the cairn.`);
+  g.lookout = { t: 0 };
+  say(g, `The cairn at ${r.place.name} stands. The mist lifts from its hill for good.`);
+  if (g.TR.list.some((tr) => Math.hypot(tr.x - r.place.x, tr.z - r.place.z) < 400)) say(g, 'You walked these roads into being. Now they carry others.');
+}
+
+const WAY = ['south', 'south-east', 'east', 'north-east', 'north', 'north-west', 'west', 'south-west'];
+const wayTo = (a, b) => WAY[((Math.round(Math.atan2(b.x - a.x, b.z - a.z) / (Math.PI / 4)) % 8) + 8) % 8];
+
+/** Words on a dry ford crossed toward the task, or a market village entered after dark. */
+export function notice(g) {
+  const p = g.player, t = currentTask(g.tasks, g), to = t && placeById(t.id.split(':')[1]), seen = (g.seen ||= {});
+  for (const f of FORDS) {
+    const d = Math.hypot(f.x - p.x, f.z - p.z);
+    if (d > 60) seen[f.id] = false;
+    else if (d < 20 && !seen[f.id] && to && g.rain < 0.1 && Math.cos(Math.atan2(to.x - p.x, to.z - p.z) - p.heading) > 0.5) {
+      seen[f.id] = true; say(g, `${f.name} runs shallow today: the short way ${wayTo(f, to)} to ${to.name}.`);
+    }
+  }
+  const v = PLACES.find((q) => q.kind === 'village' && Math.hypot(q.x - p.x, q.z - p.z) < 70);
+  if (v && v.id !== g.inVillage && g.S.markets[v.id] && g.light.night > 0.5)
+    say(g, `${v.name} trades by lamplight.${to && to !== v ? ` ${t.kind === 'cairn' ? `${to.name}'s cairn` : to.name} still waits to the ${wayTo(v, to)}.` : ''}`);
+  g.inVillage = v?.id || null;
 }
 
 function cycleTracked(g) {

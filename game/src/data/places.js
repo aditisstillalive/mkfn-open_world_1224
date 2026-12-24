@@ -2,7 +2,7 @@
 
 export const WORLD_SIZE = 2048;
 
-// base: ground height; relief: hill height; rough: crag share; wet: bog share; trees: woodland share.
+// base/relief: ground and hill height; rough, wet, trees: crag, bog, wood shares.
 const region = (id, name, x, z, base, relief, rough, wet, trees, grass, dry, blurb) => ({ id, name, x, z, base, relief, rough, wet, trees, grass, dry, blurb });
 export const REGIONS = [
   region('commons', 'The Low Commons', 1000, 1680, 34, 38, 0.1, 0.08, 0.22, [0.42, 0.56, 0.25], [0.64, 0.62, 0.34],
@@ -19,7 +19,7 @@ export const REGIONS = [
     'High grey fells past the Skell gorge, crowned by Highcairn.'),
 ];
 
-// Places per region: [id, name, kind (picks the model), x, z, village gives, wants].
+// Places per region: [id, name, kind (the model), x, z, village gives, wants].
 const inRegion = (region, rows) => rows.map(([id, name, kind, x, z, gives, wants]) => ({ id, name, region, kind, x, z, ...(gives && { gives, wants }) }));
 export const PLACES = [
   ...inRegion('commons', [
@@ -60,7 +60,7 @@ export const PLACES = [
     ['frostneedle', 'Frost Needle', 'obelisk', 860, 440]]),
 ];
 
-// Rivers as centre lines with depth per point; deeper than WADE_DEPTH is impassable.
+// Rivers: centre lines with depth per point; past WADE_DEPTH is impassable.
 export const WADE_DEPTH = 1.1;
 export const RIVERS = [
   { id: 'wend', name: 'The Wend', width: 22, valley: 130, pts: [
@@ -70,7 +70,7 @@ export const RIVERS = [
     [0, 430, 2.4], [300, 470, 2.4], [560, 520, 2.4], [800, 540, 2.6], [1000, 520, 2.8], [1200, 500, 2.6], [1420, 470, 2.4], [1700, 430, 2.4], [2048, 400, 2.4]] },
 ];
 
-// Fords are the shallow points; bridges are raised once a road meets them.
+// Fords are shallow points; bridges rise where a road meets the river.
 export const FORDS = [
   { id: 'stepford', name: 'Stepping Ford', x: 700, z: 1080 },
   { id: 'cressford', name: 'Cress Ford', x: 1165, z: 1053 },

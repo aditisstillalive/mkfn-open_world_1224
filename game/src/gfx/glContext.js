@@ -1,4 +1,4 @@
-// WebGL2 plumbing: context, shader programs with their uniforms, vertex arrays and data textures.
+// WebGL2 plumbing: context, programs and uniforms, vertex arrays, data textures.
 
 export function createGL(canvas) {
   const gl = canvas.getContext('webgl2', { antialias: true, stencil: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
@@ -23,7 +23,7 @@ export function makeProgram(gl, vsSrc, fsSrc, name) {
   return { p, u };
 }
 
-/** Set uniforms by name: numbers as floats, arrays as vec3, vec4s or (16 long) mat4. */
+/** Set uniforms by name: float, vec3, vec4s or mat4. */
 export function setUniforms(gl, u, vals) {
   for (const k in vals) {
     const v = vals[k];
@@ -33,7 +33,7 @@ export function setUniforms(gl, u, vals) {
   }
 }
 
-/** Interleaved pos(3) nor(3) col(4) floats → a vertex array, with optional 16/32-bit indices. */
+/** pos(3) nor(3) col(4) floats → a vertex array, optional indices. */
 export function makeMesh(gl, data, indices = null) {
   const vao = gl.createVertexArray(), vb = gl.createBuffer();
   gl.bindVertexArray(vao);
@@ -47,7 +47,7 @@ export function makeMesh(gl, data, indices = null) {
   return { vao, vb, ib, type, count: indices ? indices.length : data.length / 10, instances: 0 };
 }
 
-/** Give a mesh per-instance attributes: 3 vec4s per instance (position+yaw, scale+tint, extra). */
+/** Per-instance attributes: 3 vec4s (position+yaw, scale+tint, extra). */
 export function setInstances(gl, mesh, inst) {
   gl.bindVertexArray(mesh.vao);
   mesh.instBuf ||= gl.createBuffer();
@@ -58,21 +58,21 @@ export function setInstances(gl, mesh, inst) {
   mesh.instances = inst.length / 12;
 }
 
-/** Free a mesh's GPU buffers when it is replaced (a village grows, a bridge rises). */
+/** Free a replaced mesh's GPU buffers. */
 export function dropMesh(gl, m) {
   if (!m) return;
   for (const b of [m.vb, m.ib, m.instBuf]) if (b) gl.deleteBuffer(b);
   gl.deleteVertexArray(m.vao);
 }
 
-// a mesh without instances is drawn as one instance
+// no instances draws one
 export function drawMesh(gl, m) {
   gl.bindVertexArray(m.vao);
   if (m.ib) gl.drawElementsInstanced(gl.TRIANGLES, m.count, m.type, 0, m.instances || 1);
   else gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances || 1);
 }
 
-/** A linear-filtered one-channel texture: bytes (wear, mist) or, with `float`, heights. */
+/** One-channel linear texture: bytes, or `float` heights. */
 export function makeByteTexture(gl, res, data, float = false, rows = res) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);

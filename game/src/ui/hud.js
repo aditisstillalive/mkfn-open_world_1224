@@ -1,4 +1,4 @@
-// The HUD: compass ribbon, minimap, task card, walker panel, journey strip, toasts, rain.
+// The HUD: compass, minimap, task card, walker panel, journey strip, toasts, rain.
 import { PLACES } from '../data/places.js';
 import { MAP_RES, paintBase, compositeMap, drawMapMarks } from './mapPainter.js';
 import { journeyStats, currentTask } from '../play/game.js';
@@ -20,7 +20,7 @@ export function makeHud(canvas, g) {
 /** Match the HUD canvas to the window. */
 export function fitCanvas(H, w, h) { if (H.canvas.width !== w || H.canvas.height !== h) { H.canvas.width = w; H.canvas.height = h; } }
 
-/** Georgia text: `f` is the font without its family ('bold 12'); cut to `max` px with an ellipsis. */
+/** Georgia text in font `f` ('bold 12'), cut to `max` px with an ellipsis. */
 export function text(ctx, s, x, y, f, fill, align = 'left', max = 0) {
   ctx.font = `${f}px Georgia, serif`; ctx.fillStyle = fill; ctx.textAlign = align;
   if (max && ctx.measureText(s).width > max) { while (s.length > 4 && ctx.measureText(s + '…').width > max) s = s.slice(0, -1); s += '…'; }
@@ -75,7 +75,7 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   text(ctx, 'stamina', 183, Hh - 54 + 6 + 9, 9, 'rgba(43,29,16,0.55)');
   text(ctx, `${clockText(g.sky.hour)} · ${weatherName(g.sky)}`, 25, Hh - 32, 11, INK);
   text(ctx, p.carrying ? 'carrying goods' : p.mounted ? 'F · climb down' : Math.hypot(p.pony.x - p.x, p.pony.z - p.z) < 4.5 ? 'F · ride Burr' : 'F · whistle for Burr', 25, Hh - 19, 11, INK);
-  // journey strip: shown 4 s after a value changes, then fades
+  // journey strip: 4 s after a change, then fades
   const items = [['roads', `${st.roadKm.toFixed(1)} km`], ['cairns', `${st.cairns}/${st.places}`], ['places', `${st.reached}/${st.places}`], ['links', st.links],
     ['travellers', st.travellers], ['curios', `${st.found}/${st.curios}`], ['tasks', `${st.tasksDone}/${st.tasks}`]];
   const sk = items.slice(1).join(); if (H.sk !== sk) { if (H.sk) H.st = g.time; H.sk = sk; }
@@ -100,7 +100,7 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   ctx.restore();
 }
 
-/** The compass ribbon: headings, the task's bearing in red, and every seen landmark within 900 m. */
+/** Compass ribbon: headings, the task in red, seen landmarks within 900 m. */
 function compass(ctx, g, cam, task, W) {
   const cw = 400, cx = W / 2, y = 20, fov = 1.9;
   const look = Math.atan2(cam.look[0] - cam.eye[0], cam.look[2] - cam.eye[2]);
@@ -110,7 +110,7 @@ function compass(ctx, g, cam, task, W) {
   [['S', 0], ['E', Math.PI / 2], ['N', Math.PI], ['W', -Math.PI / 2]].forEach(([t, b]) => { const x = toX(b); if (x !== null) { text(ctx, t, x, y + 2, 'bold 12', t === 'N' ? RED : INK, 'center'); used.push([x - 7, x + 7, 0]); } });
   const p = g.player, tid = task && task.id.split(':')[1];
   ctx.font = '10px Georgia, serif'; ctx.textAlign = 'center';
-  // task's place, unvisited, then nearer first; an overlapping label drops, its tick stays
+  // task first, then unvisited, then nearer; overlapping labels drop
   const near = PLACES.map((pl) => ({ pl, d: Math.hypot(pl.x - p.x, pl.z - p.z) }))
     .filter(({ pl, d }) => d <= 900 && d >= 30 && !(g.fog.at(pl.x, pl.z) < 0.3 && d > 420))
     .sort((a, b) => (b.pl.id === tid) - (a.pl.id === tid) || !!g.S.visited[a.pl.id] - !!g.S.visited[b.pl.id] || a.d - b.d);

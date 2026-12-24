@@ -1,4 +1,4 @@
-// The ground as chunks at four levels of detail, skirted to hide seams, coloured per vertex.
+// Ground chunks at four levels of detail, skirted, coloured per vertex.
 import { CELL, GRID } from '../world/terrain.js';
 import { REGIONS } from '../data/places.js';
 import { fbm, smooth, lerp } from '../core/noise.js';
@@ -8,7 +8,7 @@ export const CHUNK = 32, CHUNKS = (GRID - 1) / CHUNK, LOD_STEPS = [1, 2, 4, 8];
 const EDGES = [(t) => [t, 0], (t) => [t, CHUNK], (t) => [0, t], (t) => [CHUNK, t]];
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-/** Ground colour: region grass blended across borders, then heather, rock, bog, snow and wet banks. */
+/** Ground colour: region grass, heather, rock, bog, snow, wet banks. */
 export function groundColor(T, x, z) {
   const c = [0, 0, 0], dry = smooth(0.45, 0.7, fbm(x / 160, z / 160, 3, 21));
   for (const [ox, oz] of [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]]) {
@@ -17,7 +17,7 @@ export function groundColor(T, x, z) {
   }
   const depth = T.waterDepthAt(x, z), heather = REGIONS[T.regionAt(x, z)].id === 'bracken' ? smooth(0.55, 0.7, fbm(x / 60, z / 60, 3, 23)) : 0;
   const h = T.heightAt(x, z), slope = T.slopeAt(x, z), rock = smooth(0.45, 0.85, slope + (fbm(x / 30, z / 30, 2, 25) - 0.5) * 0.3);
-  // crags in warm and cold grey strata, scree below, snow on gentler high ground
+  // crags in grey strata, scree below, snow on gentle heights
   const band = 0.5 + 0.5 * Math.sin(h * 0.11 + fbm(x / 90, z / 90, 2, 29) * 7);
   const crag = lerp3(lerp3([0.5, 0.45, 0.4], [0.4, 0.41, 0.44], smooth(60, 260, h)), [0.64, 0.61, 0.56], band * 0.55);
   const scree = smooth(0.28, 0.45, slope) * (1 - rock) * smooth(70, 130, h) * smooth(0.4, 0.6, fbm(x / 22, z / 22, 2, 31));
@@ -47,7 +47,7 @@ function lodIndices(step) {
     const a = V(i, j), b = V(i + step, j), c = V(i, j + step), d = V(i + step, j + step);
     idx.push(a, c, b, b, c, d);
   }
-  // skirts join edge vertices to dropped copies; south and west wind reversed
+  // skirts join edges to dropped copies; S and W wind reversed
   for (let i = 0; i < CHUNK; i += step) EDGES.forEach((E, k) => {
     const a = V(...E(i)), b = V(...E(i + step)), p = n * n + k * n + i, q = p + step;
     idx.push(...(k === 1 || k === 2 ? [a, p, b, b, p, q] : [a, b, p, b, q, p]));
@@ -77,7 +77,6 @@ export function buildTerrainMesh(gl, T) {
   return { chunks, lods };
 }
 
-/** Which detail step a chunk gets at a distance. */
 export const lodFor = (d) => (d < 230 ? 0 : d < 520 ? 1 : d < 1000 ? 2 : 3);
 
 export function drawTerrain(gl, tm, cam, frustumTest) {
@@ -92,7 +91,7 @@ export function drawTerrain(gl, tm, cam, frustumTest) {
   return tris;
 }
 
-/** River ribbons at their surface height and flat tarn discs; alpha 1 marks flow. */
+/** River ribbons and tarn discs; alpha 1 marks flow. */
 export function buildWaterData(T, tarns) {
   const v = [], put = (x, y, z, flow) => v.push(x, y, z, 0, 1, 0, 0.2, 0.3, 0.35, flow);
   for (const r of T.rivers) {
@@ -104,7 +103,7 @@ export function buildWaterData(T, tarns) {
     const last = r.pts[r.pts.length - 1]; pts.push([last[0], last[1], r.surf[r.surf.length - 1]]);
     const hw = r.width * 0.5 + 3;
     for (let i = 0; i < pts.length - 1; i++) {
-      // a steep stretch narrows to a white cascade instead of a tilted sheet of sky
+      // a steep stretch narrows to a white cascade
       const [ax, az, ay] = pts[i], [bx, bz, by] = pts[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, steep = Math.min(1, Math.max(0, ((ay - by) / l - 0.2) / 0.12));
       const k = hw * (1 - 0.75 * steep), nx = -(bz - az) / l * k, nz = (bx - ax) / l * k;
       const q = [[ax + nx, ay, az + nz], [bx - nx, by, bz - nz], [bx + nx, by, bz + nz], [ax - nx, ay, az - nz]];

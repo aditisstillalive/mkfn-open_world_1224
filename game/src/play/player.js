@@ -1,4 +1,4 @@
-// The walker and their pony, Burr: momentum, stamina, mounting, wear and mist-clearing.
+// The walker and Burr the pony: momentum, stamina, mounting, wear, mist-clearing.
 import { GAIT, groundAt } from './groundRules.js';
 import { sightRadius } from '../world/fogOfWar.js';
 import { ease, wrapAngle } from '../core/noise.js';
@@ -11,7 +11,7 @@ export function makePlayer(x, z) {
   };
 }
 
-/** One fixed step: steer relative to the camera at the pace the ground allows. */
+/** One step: steer relative to the camera at the ground's pace. */
 export function stepPlayer(p, input, world, dt) {
   const ix = input.side, iz = input.fwd, mag = Math.min(1, Math.hypot(ix, iz)), cy = Math.cos(input.camYaw), sy = Math.sin(input.camYaw);
   let dx = -sy * iz + cy * ix, dz = -cy * iz - sy * ix;
@@ -24,7 +24,7 @@ export function stepPlayer(p, input, world, dt) {
   if (gr.blocked) { p.blockedFor += dt; p.blockedWhy = gr.label; } else p.blockedFor = Math.max(0, p.blockedFor - dt * 2);
   p.vx = ease(p.vx, dx * target, g.accel, dt);
   p.vz = ease(p.vz, dz * target, g.accel, dt);
-  // never step into what blocks: try the move, then each axis alone
+  // try the move, then each axis alone, never into what blocks
   const tryMove = (mx, mz) => {
     if (mx === 0 && mz === 0) return true;
     const l = Math.hypot(mx, mz);
@@ -45,7 +45,7 @@ export function stepPlayer(p, input, world, dt) {
     const spend = (p.gait === 'run' ? 0.11 : 0) + gr.cost * (p.speed / 5);
     p.stamina = Math.max(0, Math.min(1, p.stamina - spend * dt + (spend < 0.03 ? 0.09 * dt : 0)));
   } else p.stamina = Math.min(1, p.stamina + 0.05 * dt);
-  // ~45 wear per pass on foot, ~55 under hooves, at any pace
+  // ~45 wear a pass on foot, ~55 by hoof, at any pace
   if (p.speed > 0.4) world.wear.stamp(p.x, p.z, p.mounted ? 2.1 : 1.5, (p.mounted ? 19.5 : 22.5) * p.speed * dt);
   if (!(Math.hypot(p.x - (p.seenX ?? -1e9), p.z - (p.seenZ ?? -1e9)) < 2)) {
     p.seenX = p.x; p.seenZ = p.z;
@@ -54,7 +54,7 @@ export function stepPlayer(p, input, world, dt) {
   stepPony(p, world, dt);
 }
 
-/** Burr carries you, or follows (trotting over when called). */
+/** Burr carries you, or follows when called. */
 function stepPony(p, world, dt) {
   const q = p.pony;
   if (p.mounted) { q.x = p.x; q.z = p.z; q.y = p.y; q.heading = p.heading; q.speed = p.speed; q.stride = p.stride; return; }

@@ -1,4 +1,4 @@
-// The follow camera: low behind the walker, pulling out with speed.
+// The follow camera, pulling out with speed.
 import { ease, wrapAngle } from '../core/noise.js';
 import { PLACES } from '../data/places.js';
 
@@ -9,7 +9,7 @@ export function makeCamera() {
 export function stepCamera(cam, p, input, T, dt) {
   if (input.lookX || input.lookY) { cam.yaw -= input.lookX * 0.0042; cam.pitch = Math.max(-0.05, Math.min(1.0, cam.pitch + input.lookY * 0.003)); cam.idle = 0; }
   else cam.idle += dt;
-  // once you stop steering the view, it swings round behind your heading
+  // left alone, the view swings round behind your heading
   if (cam.idle > 1.2 && p.speed > 1) cam.yaw += wrapAngle(p.heading + Math.PI - cam.yaw) * Math.min(1, dt * 0.9);
   cam.dist = ease(cam.dist, Math.max(3.5, Math.min(30, (p.mounted ? 10.5 : 7.2) + p.speed * 0.22 + (input.zoom || 0))), 2.5, dt);
   cam.fov = ease(cam.fov, 0.98 + Math.min(0.12, p.speed * 0.008), 2, dt);
@@ -27,18 +27,18 @@ export function stepCamera(cam, p, input, T, dt) {
 
 export function poseCamera(cam, eye, look, fov = 1.0) { cam.eye = eye; cam.look = look; cam.fov = fov; cam.yaw = Math.atan2(eye[0] - look[0], eye[2] - look[2]); }
 
-/** The look-out after a cairn is finished: from behind and beside the builder at (x, z), out over the nearest
- *  village and the roads below, panning slowly across; t is seconds into the moment. Returns [eye, look]. */
+/** The look-out over the nearest village after a cairn: from beside the builder at (x, z), panning across;
+ *  t is seconds in. Returns [eye, look]. */
 export function lookoutPose(T, x, z, t = 0, back = 3.8, up = 3.2) {
   const d = (q) => Math.hypot(q.x - x, q.z - z), v = PLACES.filter((q) => q.kind === 'village' && d(q) > 60).sort((a, b) => d(a) - d(b))[0];
   const yaw = Math.atan2(v.x - x, v.z - z) - Math.cos(t * 0.45) * 0.35, s = Math.sin(yaw), c = Math.cos(yaw), y = T.heightAt(x, z);
   const ex = x - s * back + c * 1.5, ez = z - c * back - s * 1.5;
-  // aim at the village, a little below its ground so the land fills the frame
+  // aim a little below the village so land fills the frame
   const r = d(v);
   return [[ex, Math.max(y + up, T.heightAt(ex, ez) + 1.5), ez], [x + s * r, T.heightAt(v.x, v.z) - r * 0.077, z + c * r]];
 }
 
-/** Advance the look-out; false once it ends (7 s, or after 0.5 s a step key or a deliberate look). */
+/** Advance the look-out; false once it ends (7 s, or a step or real look after 0.5 s). */
 export function lookoutHolds(lk, input, dt) {
   const m = Math.abs(input.lookX) + Math.abs(input.lookY);
   if ((lk.t += dt) <= 0.5) return true;

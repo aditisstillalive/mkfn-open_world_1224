@@ -1,4 +1,4 @@
-// The full map (M), the ending with the journey's tally, the title card, and full-screen notices.
+// The full map (M), the ending's tally, the title card, full-screen notices.
 import { drawMapMarks } from './mapPainter.js';
 import { fitCanvas, text } from './hud.js';
 import { journeyStats, currentTask } from '../play/game.js';
@@ -20,7 +20,7 @@ export function drawMapView(H, g, w, h, ending = false) {
   const st = journeyStats(g), px = ox + size + 34, pw = w - px - 24;
   text(ctx, ending ? 'THE ROADS YOU MADE' : 'THE TRODDEN MAP', px, oy + size * 0.06, `bold ${f(0.05)}`, '#f0e4c4');
   text(ctx, ending ? 'Every inked line is a way you chose.' : 'The upland had no roads until you walked them.', px, oy + size * 0.105, `italic ${f(0.026)}`, DIM);
-  // six figures large, two to a row; the rest in one quiet line
+  // six figures large, two a row; the rest in one line
   const big = [[`${st.roadKm.toFixed(1)} km`, 'of road worn'], [`${st.reached}/${st.places}`, 'places reached'], [`${st.cairns}`, 'cairns raised'],
     [`${st.bridges}/3`, 'bridges built'], [`${st.travellers}`, 'travellers on them'], [`${Math.round(st.mist * 100)}%`, 'mist unwalked']];
   big.forEach(([v, k], i) => {
@@ -46,7 +46,7 @@ export function drawTitle(H, w, h) {
   text(ctx, 'Click or press Enter to set out from Wendlow', w / 2, h * 0.82, f(0.022), 'rgba(255,241,210,0.85)', 'center');
 }
 
-/** A plain full-screen notice (no WebGL2, or the graphics context lost). */
+/** A full-screen notice (no WebGL2, or context lost). */
 export function drawNotice(H, w, h, title, line) {
   const ctx = backdrop(H, w, h);
   text(ctx, title, w / 2, h * 0.45, `bold ${Math.round(h * 0.05)}`, LIGHT, 'center');

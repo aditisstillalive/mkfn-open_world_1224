@@ -1,9 +1,9 @@
-// Saving the journey to localStorage, with worn ground and mist as run-length text.
+// The journey in localStorage, worn ground and mist as run-length text.
 import { aimCarry } from './tasks.js';
 
 export const SAVE_KEY = 'trodden.save.v1';
 
-/** Run-length encode a byte grid as base-36 "value*count," runs. */
+/** Byte grid as base-36 "value*count," runs. */
 export function packGrid(g) {
   const out = [], run = (v, n) => out.push(n > 1 ? `${v.toString(36)}*${n.toString(36)}` : v.toString(36));
   let v = g[0], n = 0;
@@ -12,7 +12,7 @@ export function packGrid(g) {
   return out.join(',');
 }
 
-/** Decode runs into `g`; false for any bad run, overrun or short grid. */
+/** Decode runs into `g`; false on a bad, over- or short run. */
 export function unpackGrid(text, g) {
   if (typeof text !== 'string') return false;
   let k = 0;
@@ -39,7 +39,7 @@ export function serialize(g) {
 const isObj = (v) => v !== null && typeof v === 'object' && !Array.isArray(v);
 const num = (v) => typeof v === 'number' && Number.isFinite(v);
 
-/** Restore a save; all is checked before the game is written, so a bad save changes nothing. */
+/** Restore a save, all checked first, so a bad save changes nothing. */
 export function restore(g, text, rebuildNetwork) {
   let d;
   try { d = JSON.parse(text); } catch { return false; }

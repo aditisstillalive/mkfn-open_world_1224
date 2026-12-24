@@ -23,7 +23,7 @@ export function makeInput(target) {
     input.hold = k('KeyE');
   };
   input.endFrame = () => { input.lookX = input.lookY = 0; input.ui = {}; };
-  /** Called on every change of screen, so a key from the map never fires in play. */
+  /** On each change of screen, so a map key never fires in play. */
   input.clear = () => { input.pressed = {}; input.endFrame(); };
   /** Also lets go of held keys. */
   input.drop = () => { keys.clear(); input.clear(); };
