@@ -194,4 +194,18 @@ test('the game speaks at a cairn over walked roads, at a dry ford toward the tas
   Object.assign(g.player, { x: a.x + 10, z: a.z }); g.S.markets.wendlow = true; g.sky.hour = 22; g.tracked = 'cairn:heronpost';
   advance(g, idle(), 1 / 60);
   assert.ok(said(g, "Wendlow trades by lamplight. Heron Post's cairn still waits to the north-east."));
+  // a link task points to its far village, not the first one named in its id
+  g = fresh();
+  const n = placeById('tarnby');
+  Object.assign(g.player, { x: f.x, z: f.z + 8, heading: Math.atan2(n.x - f.x, n.z - f.z - 8) }); g.tracked = 'link:reedmere:tarnby';
+  advance(g, idle(), 1 / 60);
+  assert.ok(said(g, 'Cress Ford runs shallow today: the short way north-east to Tarnby.'));
+  // a load picked up in Wendlow points to its buyer, Chalkcombe, when you next come in after dark
+  g = fresh();
+  Object.assign(g.player, { x: a.x + 10, z: a.z }); g.S.markets.wendlow = true; g.tracked = 'carry:wendlow';
+  advance(g, idle(), 1 / 60);
+  assert.equal(g.player.carrying, 'wendlow');
+  Object.assign(g.player, { x: a.x + 200, z: a.z }); advance(g, idle(), 1 / 60);
+  Object.assign(g.player, { x: a.x + 10, z: a.z }); g.sky.hour = 22; advance(g, idle(), 1 / 60);
+  assert.ok(said(g, 'Wendlow trades by lamplight. Chalkcombe still waits to the west.'), g.messages.map((m) => m.text).join(' | '));
 });

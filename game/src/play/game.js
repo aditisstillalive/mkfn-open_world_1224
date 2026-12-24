@@ -8,7 +8,7 @@ import { placeCurios } from '../world/curios.js';
 import { makePlayer, stepPlayer, toggleMount } from './player.js';
 import { makeSkyState, stepSky, skyLighting } from './weather.js';
 import { buildTasks, updateTasks, currentTask, updateCarrying } from './tasks.js';
-import { PLACES, REGIONS, FORDS, placeById } from '../data/places.js';
+import { PLACES, REGIONS, FORDS } from '../data/places.js';
 import { makeRng } from '../core/noise.js';
 import { makeFloodScratch, linkedGroups, cellOf, NET_RES } from '../world/roadNetwork.js';
 
@@ -106,7 +106,7 @@ const wayTo = (a, b) => WAY[((Math.round(Math.atan2(b.x - a.x, b.z - a.z) / (Mat
 
 /** Words on a dry ford crossed toward the task, or a market village entered after dark. */
 export function notice(g) {
-  const p = g.player, t = currentTask(g.tasks, g), to = t && placeById(t.id.split(':')[1]), seen = (g.seen ||= {});
+  const p = g.player, t = currentTask(g.tasks, g), to = t && PLACES.find((q) => Math.hypot(q.x - t.x, q.z - t.z) < 30), seen = (g.seen ||= {});
   for (const f of FORDS) {
     const d = Math.hypot(f.x - p.x, f.z - p.z);
     if (d > 60) seen[f.id] = false;
