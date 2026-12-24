@@ -44,18 +44,27 @@ export function scatterInstances(T, seed = 5) {
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, new Float32Array(v)]));
 }
 
-/** Grass tufts on a stable jittered grid within `radius` of a point (rebuilt as the walker moves). */
+const FLOWERS = [[1.25, 1.22, 1.1], [1.3, 1.05, 0.3], [0.85, 0.55, 1.05], [1.2, 0.5, 0.4]];
+
+/** Near-field ground cover on a stable jittered grid within `radius` of a point (rebuilt as the walker moves):
+ *  grass tufts of varied height and colour, heather patches and flowers, and [stones] for the scatter pass. */
 export function grassAround(T, cx, cz, radius = 42) {
-  const out = [], step = 1.15, i0 = Math.floor((cx - radius) / step), i1 = Math.ceil((cx + radius) / step);
+  const out = [], stones = [], step = 1.15, i0 = Math.floor((cx - radius) / step), i1 = Math.ceil((cx + radius) / step);
   const j0 = Math.floor((cz - radius) / step), j1 = Math.ceil((cz + radius) / step);
   const frac = (v) => v - Math.floor(v);
   for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
     const jx = frac(Math.sin(i * 12.9898 + j * 78.233) * 43758.5453), jz = frac(Math.sin(i * 39.34 + j * 11.13) * 24634.6345);
     const x = (i + jx) * step, z = (j + jz) * step;
     if (Math.hypot(x - cx, z - cz) > radius || T.waterDepthAt(x, z) > 0 || T.slopeAt(x, z) > 0.8) continue;
-    const col = groundColor(T, x, z);
-    if (col[3] > 0.5) continue;
-    out.push(x, T.heightAt(x, z) - 0.05, z, jx * 6.28, 0.26 + jz * 0.22, col[0] * 1.15, col[1] * 1.15, col[2], 0, 0, 0, 0);
+    const col = groundColor(T, x, z), y = T.heightAt(x, z), k = frac(Math.sin(i * 7.13 + j * 3.71) * 9631.17);
+    if (col[3] > 0.5) { if (k < 0.12) stones.push(x, y - 0.05, z, jx * 6.28, 0.12 + jz * 0.25, 1, 1, 1, 0, 0, 0, 0); continue; }
+    const tall = fbm(x / 9, z / 9, 2, 4), dry = fbm(x / 23, z / 23, 2, 8), heath = fbm(x / 17, z / 17, 2, 12);
+    let s = (0.2 + jz * 0.2) * (0.55 + 1.1 * tall), c = [col[0] * 1.15, col[1] * 1.15, col[2]];
+    const d = Math.max(0, Math.min(1, (dry - 0.45) * 2.5)) * 0.6;
+    c = c.map((v, n) => v + ([0.86, 0.76, 0.44][n] - v) * d);
+    if (heath > 0.62) { c = [0.5, 0.3, 0.42].map((v) => v * (0.85 + k * 0.4)); s *= 0.65; }
+    if (k < 0.035) { c = FLOWERS[Math.floor(jx * 4)]; s = 0.17 + jz * 0.06; } else if (k > 0.985) stones.push(x + 0.4, y - 0.05, z, jx * 6.28, 0.12 + jz * 0.2, 1, 1, 1, 0, 0, 0, 0);
+    out.push(x, y - 0.05, z, jx * 6.28, s, c[0], c[1], c[2], 0, 0, 0, 0);
   }
-  return new Float32Array(out);
+  return [new Float32Array(out), new Float32Array(stones)];
 }

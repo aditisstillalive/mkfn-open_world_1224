@@ -1,7 +1,7 @@
 // WebGL2 plumbing: context, shader programs with their uniforms, vertex arrays and data textures.
 
 export function createGL(canvas) {
-  const gl = canvas.getContext('webgl2', { antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
+  const gl = canvas.getContext('webgl2', { antialias: true, stencil: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' });
   gl?.enable(gl.DEPTH_TEST);
   return gl;
 }
@@ -72,12 +72,12 @@ export function drawMesh(gl, m) {
   else gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances || 1);
 }
 
-/** A single-channel byte texture (wear, mist), linear-filtered, updated in place from a Uint8Array. */
-export function makeByteTexture(gl, res, data) {
+/** A single-channel texture, linear-filtered: bytes (wear, mist, updated in place) or, with `float`, heights. */
+export function makeByteTexture(gl, res, data, float = false) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);
   gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1);
-  gl.texImage2D(gl.TEXTURE_2D, 0, gl.R8, res, res, 0, gl.RED, gl.UNSIGNED_BYTE, data);
+  gl.texImage2D(gl.TEXTURE_2D, 0, float ? gl.R16F : gl.R8, res, res, 0, gl.RED, float ? gl.FLOAT : gl.UNSIGNED_BYTE, data);
   for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
   return t;
 }

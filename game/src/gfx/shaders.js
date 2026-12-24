@@ -7,13 +7,21 @@ float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
 
 const COMMON = `
 uniform mat4 uViewProj; uniform vec3 uCam, uSun, uSunCol, uAmb, uFogCol; uniform float uFogDen, uTime, uNight;
-uniform sampler2D uWear, uMist;${NOISE}
+uniform sampler2D uWear, uMist, uHeight;${NOISE}
 vec3 distanceFog(vec3 c, vec3 wp) {
   float d = length(wp - uCam);
   float f = 1.0 - exp(-pow(d * uFogDen, 1.35));
   return mix(c, uFogCol, clamp(f, 0.0, 1.0));
 }
 float unseen(vec2 xz) { return (1.0 - smoothstep(0.25, 0.85, texture(uMist, xz / 2048.0).r)) * (1.0 - 0.75 * smoothstep(380.0, 1100.0, length(xz - uCam.xz))); }
+// mist gathered along the view ray where it runs low (under ~20 m) over unseen ground: a bank that hides what
+// stands low behind it, while tall landmarks and far hills rise above it
+float mistAlong(vec3 wp) {
+  vec3 d = wp - uCam; float m = 0.0;
+  for (int i = 0; i < 12; i++) { float t = (float(i) + 0.5) / 12.0; vec3 p = uCam + d * t;
+    m += unseen(p.xz) * (1.0 - smoothstep(6.0, 22.0, p.y - texture(uHeight, p.xz / 2048.0).r)); }
+  return 1.0 - exp(-m / 12.0 * length(d) / 70.0);
+}
 vec3 mistColor() { return mix(uFogCol, vec3(0.93, 0.94, 0.96), 0.55) * (0.35 + 0.65 * (1.0 - uNight)) + vec3(0.03, 0.04, 0.07) * uNight; }
 vec3 light(vec3 col, vec3 n) {
   float d = max(dot(n, uSun), 0.0);
@@ -31,7 +39,10 @@ const fogged = (k, a = '1.0') => `c = mix(c, mistColor(), ${k});
   o = vec4(distanceFog(c, vPos), ${a});`;
 const litFS = (pre, k) => `${FS}${pre}
 void main() {
-  vec3 c = light(vCol.rgb, normalize(vNor)) + vCol.rgb * vCol.a * (0.25 + 1.9 * uNight);
+  vec3 n = normalize(vNor), v = normalize(uCam - vPos);
+  vec3 c = light(vCol.rgb, n) + vCol.rgb * vCol.a * (0.25 + 1.9 * uNight);
+  // warm rim where a form turns away from the eye, strongest against a low sun
+  c += uSunCol * pow(1.0 - max(dot(n, v), 0.0), 3.0) * (0.12 + 0.55 * max(dot(-v, uSun), 0.0)) * 0.7;
   ${fogged(k)}
 }`;
 
@@ -55,17 +66,23 @@ void main() {
   vec3 c = mix(base, bent, smoothstep(0.03, 0.22, w + (n3 - 0.5) * 0.08));
   c = mix(c, earth, smoothstep(0.16, 0.45, w + (grain - 0.5) * 0.2));
   c = mix(c, road, smoothstep(0.5, 0.95, w + (grain - 0.5) * 0.18) * (1.0 - vCol.a * 0.5));
+  // boot prints pressed into bent grass and soft earth
+  vec2 pc = vPos.xz * 2.4, pf = fract(pc) - 0.5;
+  float print = step(0.7, hash(floor(pc) + 3.1)) * (1.0 - smoothstep(0.16, 0.3, length(pf * vec2(1.0, 0.55))));
+  c *= 1.0 - 0.3 * print * smoothstep(0.05, 0.2, w) * (1.0 - smoothstep(0.45, 0.75, w));
   c = light(c, normalize(vNor));
   float wisp = vnoise(vPos.xz * 0.012 + uTime * 0.006) * 0.6 + vnoise(vPos.xz * 0.05) * 0.4;
-  ${fogged('unseen(vPos.xz) * (0.62 + 0.3 * wisp)')}
+  ${fogged('max(unseen(vPos.xz) * (0.62 + 0.3 * wisp), 0.92 * mistAlong(vPos))')}
 }`;
 
 const MODEL_VS = `${VS}
 uniform mat4 uModel;
 void main() { vec4 wp = uModel * vec4(aPos, 1.0); vPos = wp.xyz; vNor = mat3(uModel) * aNor; vCol = aCol; gl_Position = uViewProj * wp; }`;
 
-const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff;',
-  'unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * (1.0 - uMistOff) * 0.6');
+// uShadow > 0 draws the model flattened as its cast shadow
+const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow;',
+  'max(unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * 0.6, 0.92 * mistAlong(vPos)) * (1.0 - uMistOff)')
+  .replace('void main() {', 'void main() {\n  if (uShadow > 0.0) { o = vec4(0.0, 0.0, 0.0, uShadow); return; }');
 
 // aInst = (x, y, z, yaw), aInst2 = (scale, r, g, b), aInst3 = (sway, _, _, _)
 const SCATTER_VS = `${VS}
@@ -80,7 +97,7 @@ void main() {
   gl_Position = uViewProj * vec4(wp, 1.0);
 }`;
 
-const SCATTER_FS = litFS('', 'unseen(vPos.xz) * 0.82');
+const SCATTER_FS = litFS('', 'max(unseen(vPos.xz) * 0.82, 0.92 * mistAlong(vPos))');
 
 // grass tufts near the walker; worn ground flattens and shortens them
 const GRASS_VS = `${COMMON}

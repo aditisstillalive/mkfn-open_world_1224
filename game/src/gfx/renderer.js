@@ -19,7 +19,7 @@ export function createRenderer(canvas, g) {
   const P = {};
   for (const [k, [vs, fs]] of Object.entries(PROGRAMS)) {
     P[k] = makeProgram(gl, vs, fs, k);
-    gl.useProgram(P[k].p); gl.uniform1i(P[k].u.uMist, 1);
+    gl.useProgram(P[k].p); gl.uniform1i(P[k].u.uMist, 1); gl.uniform1i(P[k].u.uHeight, 2);
   }
   const T = g.terrain, sm = scatterMeshes(), si = scatterInstances(T);
   const R = { gl, P, canvas, stats: { tris: 0, draws: 0 }, places: {}, bridges: {}, markets: {}, curios: {}, lampKey: '', grassAt: [-1e9, -1e9] };
@@ -27,10 +27,14 @@ export function createRenderer(canvas, g) {
   R.water = makeMesh(gl, buildWaterData(T, TARNS));
   R.wearTex = makeByteTexture(gl, WEAR_RES, g.wear.grid);
   R.mistTex = makeByteTexture(gl, FOG_RES, g.fog.grid);
+  // ground height on an 8 m grid, so the mist bank knows how high it stands above the ground at each point
+  const hts = new Float32Array(256 * 256);
+  for (let k = 0; k < hts.length; k++) hts[k] = T.heightAt((k % 256 + 0.5) * 8, (Math.floor(k / 256) + 0.5) * 8);
+  R.heightTex = makeByteTexture(gl, 256, hts, true);
   R.sky = makeMesh(gl, new Float32Array([-1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0, 0, 0, 0]));
   R.scatter = Object.keys(si).map((k) => { const m = makeMesh(gl, sm[k]); setInstances(gl, m, si[k]); return m; });
   R.scatterCount = Object.values(si).reduce((n, a) => n + a.length / 12, 0);
-  R.tuft = makeMesh(gl, sm.tuft);
+  R.tuft = makeMesh(gl, sm.tuft); R.stone = makeMesh(gl, sm.rock);
   const upload = (fig) => ({ ...fig, parts: fig.parts.map((p) => ({ ...p, m: makeMesh(gl, p.mesh) })) });
   R.hero = upload(buildPerson(HERO)); R.pony = upload(buildPony()); R.sheep = upload(buildSheep()); R.oxcart = upload(buildOxCart());
   R.folk = Object.fromEntries(FOLK.map((f) => [f.id, upload(buildPerson(f))]));
@@ -75,6 +79,7 @@ export function drawFrame(R, g, cam, w, h) {
   if (g.fog.changed) { updateByteTexture(gl, R.mistTex, FOG_RES, g.fog.grid); g.fog.changed = false; }
   gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, R.wearTex);
   gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D, R.mistTex);
+  gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, R.heightTex);
   const common = (prog, extra) => {
     gl.useProgram(prog.p);
     setUniforms(gl, prog.u, { uViewProj: vp, uCam: cam.eye, uSun: L.sun, uSunCol: L.sunColor, uAmb: L.ambient, uFogCol: L.fogColor,
@@ -101,7 +106,11 @@ export function drawFrame(R, g, cam, w, h) {
   }
   if (R.lamp.instances) drawMesh(gl, R.lamp);
   const p = g.player;
-  if (Math.hypot(p.x - R.grassAt[0], p.z - R.grassAt[1]) > 8) { setInstances(gl, R.tuft, grassAround(T, p.x, p.z)); R.grassAt = [p.x, p.z]; }
+  if (Math.hypot(p.x - R.grassAt[0], p.z - R.grassAt[1]) > 8) {
+    const [tufts, stones] = grassAround(T, p.x, p.z);
+    setInstances(gl, R.tuft, tufts); setInstances(gl, R.stone, stones); R.grassAt = [p.x, p.z];
+  }
+  if (R.stone.instances) drawMesh(gl, R.stone);
   common(P.grass, { uPlayer: [p.x, p.y, p.z] }); drawMesh(gl, R.tuft);
   // models; glows gather as (x, y, z, 0, 0, 0, r, g, b, size) vertices
   const mu = common(P.model), glow = [];
@@ -109,12 +118,17 @@ export function drawFrame(R, g, cam, w, h) {
   const draw = (mesh, M, baseY, mistOff = 0) => {
     setUniforms(gl, mu, { uModel: M, uBaseY: baseY, uMistOff: mistOff }); drawMesh(gl, mesh); R.stats.draws++;
   };
+  // figures near the eye also cast a shadow: flattened along the sun onto the ground under their feet
+  const shadows = [], sunUp = Math.max(0.14, L.sun[1]), sx = L.sun[0] / sunUp, sz = L.sun[2] / sunUp;
   const figure = (fig, x, y, z, heading, phase, amt, over) => {
     if (!inFrustum(x, y + 1, z, 4)) return;
-    const root = mat4.trs(x, y, z, heading), bob = Math.abs(Math.sin(phase)) * 0.05 * amt;
+    const root = mat4.trs(x, y, z, heading), bob = Math.abs(Math.sin(phase)) * 0.05 * amt, near = Math.hypot(x - cam.eye[0], z - cam.eye[2]) < 90;
+    const flat = near && new Float32Array([1, 0, 0, 0, -sx, 0, -sz, 0, 0, 0, 1, 0, sx * y, y + 0.04, sz * y, 1]);
     for (const part of fig.parts) {
       const ang = over?.[part.joint] ?? jointAngle(part.joint, phase, amt);
-      draw(part.m, mat4.mul(root, mat4.trs(part.px, part.py + (part.joint === 'cart' ? 0 : bob), part.pz, 0, ang)), y);
+      const M = mat4.mul(root, mat4.trs(part.px, part.py + (part.joint === 'cart' ? 0 : bob), part.pz, 0, ang));
+      draw(part.m, M, y);
+      if (near) shadows.push(part.m, mat4.mul(flat, M), y);
     }
   };
   for (const pl of PLACES) {
@@ -162,6 +176,17 @@ export function drawFrame(R, g, cam, w, h) {
   if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, armL: -0.5, armR: -0.5 });
   else figure(R.hero, p.x, p.y, p.z, p.heading, p.stride * 2.3, Math.min(1, p.speed / 3.5) * (p.gait === 'run' ? 1.3 : 1));
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+  // shadows: the stencil keeps overlapping parts from darkening twice
+  const shade = 0.42 * Math.min(1, Math.max(...L.sunColor)) * (1 - L.night);
+  if (shadows.length && shade > 0.03) {
+    gl.depthMask(false); gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT);
+    gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
+    gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(-2, -2);
+    setUniforms(gl, mu, { uShadow: shade });
+    for (let i = 0; i < shadows.length; i += 3) draw(shadows[i], shadows[i + 1], shadows[i + 2]);
+    setUniforms(gl, mu, { uShadow: 0 });
+    gl.disable(gl.POLYGON_OFFSET_FILL); gl.disable(gl.STENCIL_TEST); gl.depthMask(true);
+  }
   common(P.water, { uZenith: L.zenith, uHorizon: L.horizon });
   drawMesh(gl, R.water);
   for (const Lk of links) for (const [x, z] of Lk.lamps) addGlow(x + 0.6, T.heightAt(x, z) + 2.38, z, 1, 0.78, 0.42, 3.2);
