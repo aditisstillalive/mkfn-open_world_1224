@@ -3,6 +3,7 @@ import { lookoutPose, makeCamera, stepCamera } from './play/camera.js';
 import { placeById } from './data/places.js';
 import { rebuildNetwork, stackStone, notice, advance } from './play/game.js';
 import { ROAD } from './world/wear.js';
+import { groundAt } from './play/groundRules.js';
 import { sightRadius } from './world/fogOfWar.js';
 import { stepTravellers, spawnOn } from './world/travellers.js';
 import { pathLength } from './world/roadNetwork.js';
@@ -154,9 +155,12 @@ export function setupShot(g, name, over = {}) {
   if (s.face) { const [fx, fz] = pt(s.face); p.heading = Math.atan2(fx - p.x, fz - p.z); }
   p.y = g.bridgeAt(p.x, p.z)?.deck ?? g.terrain.heightAt(p.x, p.z);
   const ph = p.heading; p.heading += s.turn || 0;
-  p.mounted = !!s.mounted; p.speed = s.speed ?? (s.lastStone ? 0 : s.mounted ? 7 : 2.2); p.stride = 1.3; p.ground = 'road';
+  p.mounted = !!s.mounted; p.speed = s.speed ?? (s.lastStone ? 0 : s.mounted ? 7 : 2.2); p.stride = 1.3;
   const c = Math.cos(ph), sn = Math.sin(ph), q = p.pony, [ox, oz] = s.pony || [0, 0];
   q.x = p.x + ox * c + oz * sn; q.z = p.z - ox * sn + oz * c;
+  // the HUD's ground word comes from the game's own rule, one step ahead along the heading
+  p.gait = p.mounted ? (p.speed > 5 ? 'gallop' : 'pony') : (p.speed > 3 ? 'run' : 'walk');
+  p.ground = groundAt(g, p.x, p.z, Math.sin(p.heading) * 0.5, Math.cos(p.heading) * 0.5, p.gait, g.rain).label;
   Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: ph + (s.ponyTurn || 0), speed: s.mounted ? p.speed : 0, stride: 1.3 });
   if (s.walkers) poseWalkers(g, s, i0);
   // or travellers of one link, as the game spawns them, spaced down its path from the end at `from`
