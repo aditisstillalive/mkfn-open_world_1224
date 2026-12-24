@@ -1,4 +1,4 @@
-// A tiny modelling kit: boxes, cylinders, spheres, lathes, limbs and gable roofs placed in a movable frame.
+// A tiny modelling kit: boxes, cylinders, spheres, lathes, limbs and roofs in a movable frame.
 const TAU = Math.PI * 2, BOX_FACES = [[4, 7, 6, 5], [0, 1, 2, 3], [3, 2, 6, 7], [1, 0, 4, 5], [2, 1, 5, 6], [0, 3, 7, 4]];
 const sub = (p, q) => [p[0] - q[0], p[1] - q[1], p[2] - q[2]];
 const cross = (p, q) => [p[1] * q[2] - p[2] * q[1], p[2] * q[0] - p[0] * q[2], p[0] * q[1] - p[1] * q[0]];
@@ -62,7 +62,7 @@ export class MeshBuilder {
     }
     return this;
   }
-  /** A profile [[radius, y], …] (bottom to top) turned about a vertical axis; sx/sz make it oval, folds/fold ripple it. */
+  /** A profile [[radius, y], …] turned about the y axis; sx/sz make it oval, folds/fold ripple it. */
   lathe(x, y, z, prof, seg, col, { sx = 1, sz = 1, folds = 0, fold = 0 } = {}) {
     const m = prof.length - 1;
     const ring = (k, i) => {

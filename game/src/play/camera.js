@@ -33,12 +33,12 @@ export function lookoutPose(T, x, z, t = 0, back = 3.8, up = 3.2) {
   const d = (q) => Math.hypot(q.x - x, q.z - z), v = PLACES.filter((q) => q.kind === 'village' && d(q) > 60).sort((a, b) => d(a) - d(b))[0];
   const yaw = Math.atan2(v.x - x, v.z - z) + Math.sin(t * 0.45) * 0.35, s = Math.sin(yaw), c = Math.cos(yaw), y = T.heightAt(x, z);
   const ex = x - s * back + c * 1.5, ez = z - c * back - s * 1.5;
-  // aim at the village's own distance, a little below its ground so the land fills the frame
+  // aim at the village, a little below its ground so the land fills the frame
   const r = d(v);
   return [[ex, Math.max(y + up, T.heightAt(ex, ez) + 1.5), ez], [x + s * r, T.heightAt(v.x, v.z) - r * 0.077, z + c * r]];
 }
 
-/** Advance the look-out by dt; false once it ends: after 7 s, or past a 0.5 s grace on a step key or a deliberate look. */
+/** Advance the look-out; false once it ends (7 s, or after 0.5 s a step key or a deliberate look). */
 export function lookoutHolds(lk, input, dt) {
   const m = Math.abs(input.lookX) + Math.abs(input.lookY);
   if ((lk.t += dt) <= 0.5) return true;

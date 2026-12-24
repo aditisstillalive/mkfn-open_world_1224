@@ -1,4 +1,4 @@
-// The full map (M) and the ending with the journey's tally, the title card, and plain full-screen notices.
+// The full map (M), the ending with the journey's tally, the title card, and full-screen notices.
 import { drawMapMarks } from './mapPainter.js';
 import { fitCanvas, text } from './hud.js';
 import { journeyStats, currentTask } from '../play/game.js';

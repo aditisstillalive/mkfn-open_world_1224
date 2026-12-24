@@ -10,7 +10,7 @@ export function makeWear() {
   const g = new Uint8Array(WEAR_RES * WEAR_RES);
   const acc = new Float32Array(WEAR_RES * WEAR_RES); // fractional wear between whole steps
   const dirty = { x0: WEAR_RES, z0: WEAR_RES, x1: -1, z1: -1 };
-  // Kept as cells cross thresholds, never rescanned: the 8 m walked grid, its version, path cell count.
+  // kept as cells cross thresholds: the 8 m walked grid, its version, path cell count
   const walked = new Uint8Array(NET * NET);
   const W = { grid: g, dirty, res: WEAR_RES, walked, version: 0, pathCells: 0 };
   const note = (k, before, after) => {

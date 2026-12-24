@@ -80,7 +80,7 @@ export function stepGame(g, input, dt) {
     if (r?.stones === CAIRN_STONES) g.lookout = { t: 0 };
     if (r) say(g, r.stones === CAIRN_STONES ? `The cairn at ${r.place.name} stands. The mist lifts from its hill for good.` : `Stone ${r.stones} of ${CAIRN_STONES} on the cairn.`);
   }
-  // travellers you pass say their piece once; crossing into a region, it names itself
+  // travellers you pass speak once; a region names itself as you enter
   for (const tr of g.TR.list) if (!tr.spoke && tr.goods && Math.hypot(tr.x - p.x, tr.z - p.z) < 4) { tr.spoke = true; say(g, `${tr.type.name}: "${tr.type.says.replace('{goods}', tr.goods).replace('{to}', tr.to)}"`); }
   const reg = REGIONS[g.terrain.regionAt(p.x, p.z)];
   if (reg.id !== g.region) { if (g.region) say(g, `${reg.name}: ${reg.blurb}`); g.region = reg.id; }

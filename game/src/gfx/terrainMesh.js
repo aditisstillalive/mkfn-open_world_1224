@@ -1,14 +1,14 @@
-// The ground as chunks drawn at four levels of detail by distance, skirted to hide seams, coloured per vertex.
+// The ground as chunks at four levels of detail, skirted to hide seams, coloured per vertex.
 import { CELL, GRID } from '../world/terrain.js';
 import { REGIONS } from '../data/places.js';
 import { fbm, smooth, lerp } from '../core/noise.js';
 
 export const CHUNK = 32, CHUNKS = (GRID - 1) / CHUNK, LOD_STEPS = [1, 2, 4, 8];
-// the four chunk edges (north, south, west, east) that carry skirts, as grid (i, j) along t
+// the chunk edges (N, S, W, E) that carry skirts, as grid (i, j) along t
 const EDGES = [(t) => [t, 0], (t) => [t, CHUNK], (t) => [0, t], (t) => [CHUNK, t]];
 const lerp3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-/** Ground colour at a point: region grass blended across borders, then heather, rock, bog, snow and wet banks. */
+/** Ground colour: region grass blended across borders, then heather, rock, bog, snow and wet banks. */
 export function groundColor(T, x, z) {
   const c = [0, 0, 0], dry = smooth(0.45, 0.7, fbm(x / 160, z / 160, 3, 21));
   for (const [ox, oz] of [[0, 0], [14, 0], [-14, 0], [0, 14], [0, -14]]) {
@@ -17,7 +17,7 @@ export function groundColor(T, x, z) {
   }
   const depth = T.waterDepthAt(x, z), heather = REGIONS[T.regionAt(x, z)].id === 'bracken' ? smooth(0.55, 0.7, fbm(x / 60, z / 60, 3, 23)) : 0;
   const h = T.heightAt(x, z), slope = T.slopeAt(x, z), rock = smooth(0.45, 0.85, slope + (fbm(x / 30, z / 30, 2, 25) - 0.5) * 0.3);
-  // crags in strata of warm and cold grey, scree fans below them, snow lying on the gentler high ground
+  // crags in warm and cold grey strata, scree below, snow on gentler high ground
   const band = 0.5 + 0.5 * Math.sin(h * 0.11 + fbm(x / 90, z / 90, 2, 29) * 7);
   const crag = lerp3(lerp3([0.5, 0.45, 0.4], [0.4, 0.41, 0.44], smooth(60, 260, h)), [0.64, 0.61, 0.56], band * 0.55);
   const scree = smooth(0.28, 0.45, slope) * (1 - rock) * smooth(70, 130, h) * smooth(0.4, 0.6, fbm(x / 22, z / 22, 2, 31));
@@ -47,7 +47,7 @@ function lodIndices(step) {
     const a = V(i, j), b = V(i + step, j), c = V(i, j + step), d = V(i + step, j + step);
     idx.push(a, c, b, b, c, d);
   }
-  // each skirt quad joins two edge vertices to the dropped copies after the grid; south and west wind the other way
+  // skirts join edge vertices to dropped copies; south and west wind reversed
   for (let i = 0; i < CHUNK; i += step) EDGES.forEach((E, k) => {
     const a = V(...E(i)), b = V(...E(i + step)), p = n * n + k * n + i, q = p + step;
     idx.push(...(k === 1 || k === 2 ? [a, p, b, b, p, q] : [a, b, p, b, q, p]));

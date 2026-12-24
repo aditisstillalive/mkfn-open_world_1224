@@ -66,7 +66,7 @@ const SHOTS = {
   // the look-out a finished cairn earns: the roads you made, threading the valley below
   cover: { hour: 17.85, expose: 1.3, weather: 'fair', frontier: [{ route: [[1110, 1632], [1150, 1596], [1195, 1568], [1233.6, 1552.3]], passes: 1.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 }],
     at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.8, 1.4], ponyTurn: 4.3, pose: { armL: -1.7, armR: 0.4, look: 0.35 }, cam: { lookout: -3.5 }, turn: 1.6,
-    walkOn: [0, 0.52], walkers: [['pilgrim', 0, -1, 0.5], ['carter', 6, 1, -0.6], ['pedlar', 12, -1, 0.7], ['minstrel', 18, 1, -0.4]],
+    walkOn: [8, 0.64, true], walkers: [['lamplighter', 0, -1, 0.6], ['carter', 5, 1, -0.7], ['pilgrim', 10, -1, 0.7], ['minstrel', 14, 1, -0.5]],
     cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe', 'oldthorn'], track: 'reach:lookout', msg: 'You walked these roads into being. Now they carry others.' },
   // the road you made into lit Wendlow and on to the arch, with a fresh trail of your own leaving it for the grass
   road: { hour: 17.6, weather: 'fair', onLeg: [0, 0.6, true], face: 'hollowarch', pony: [2.6, 2.2], cam: { back: 6.2, up: 2.9, side: -1.3, lookUp: 0.6, fov: 1.0 },
@@ -74,7 +74,7 @@ const SHOTS = {
     walkers: [['carter', 16, 1, -1.8], ['pedlar', 30, 1, 1.3], ['pilgrim', 50, -1, 0.6]],
     cairns: ['kettle', 'wendlow', 'millrise', 'oldthorn', 'heronpost', 'reedmere', 'chalkcombe'], track: 'reach:hollowarch', msg: 'Wendlow lights its lamps. Beyond it, Hollow Way Arch stands in the mist.' },
   ford: { hour: 16.4, weather: 'fair', frontier: { route: [[1000, 1112], [1060, 1098], [1120, 1074], [1162, 1056], [1166, 1000], [1210, 940], [1330, 822]], passes: 3 },
-    at: [1163.5, 1044], face: [1166, 1000], mounted: true, cam: { back: -5, up: 1.8, side: -3.5, ahead: -1, lookUp: 1.4, fov: 1.05 },
+    at: [1162.5, 1052], face: [1331, 821], mounted: true, cam: { back: 5.5, up: 2.4, side: -2.6, ahead: 30, lookUp: 2, fov: 1.05 },
     cairns: ['kettle', 'wendlow', 'twinfirs', 'millrise'], track: 'cairn:tarnby', msg: 'Cress Ford runs shallow today: the short way north to Tarnby.' },
   night: { hour: 21.6, weather: 'clear', onLeg: [0, 0.075, true], pony: [2.5, 2.5], cam: { back: 6, up: 2.2, side: 0.6, lookUp: 3.4, fov: 1.0 },
     walkers: [['pilgrim', 10, 1, -1.4], ['lamplighter', 18, -1, 1.6], ['minstrel', 26, 1, 0.4], ['pilgrim', 34, -1, -1], ['pedlar', 22, 1, 3.2], ['herbwife', 30, -1, -3], ['messenger', 14, 1, 2.6], ['shepherd', 38, 1, 2.4]],

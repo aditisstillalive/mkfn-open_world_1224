@@ -22,7 +22,7 @@ if (!R) {
 function start() {
   const cam = makeCamera(), input = makeInput(view), sound = makeSound(g);
   let mode = shot ? 'shot' : 'title', last = performance.now(), saveClock = 20, lost = false, fade = 0, from;
-  // frame cost in ms (whole frame, and the simulation alone), read by tools/perftest.mjs
+  // frame and simulation cost in ms, read by tools/perftest.mjs
   const perf = (window.__perf = { frames: 0, avg: 0, worst: 0, sim: 0, simWorst: 0 });
   const setMode = (m) => { mode = m; input.clear(); input.lock(m === 'play'); };
 
@@ -65,7 +65,7 @@ function start() {
       const s0 = performance.now(); advance(g, input, dt); const sm = performance.now() - s0;
       perf.sim += (sm - perf.sim) * 0.05; if (perf.frames > 30) perf.simWorst = Math.max(perf.simWorst, sm);
       const lk = g.lookout, p = g.player;
-      // a finished cairn earns a look-out over the land below, until you move or look
+      // a finished cairn earns a look-out, until you move or look
       if (lk && lookoutHolds(lk, input, dt)) { poseCamera(cam, ...lookoutPose(g.terrain, p.x, p.z, lk.t), 1.05); from = [cam.eye, cam.look]; fade = 0.6; }
       else {
         g.lookout = null; stepCamera(cam, p, input, g.terrain, dt);
@@ -83,7 +83,8 @@ function start() {
     input.endFrame();
     if (mode !== 'play') input.clear();
     const ms = performance.now() - t0;
-    perf.frames++; perf.avg += (ms - perf.avg) * 0.05; if (perf.frames > 30) perf.worst = Math.max(perf.worst, ms);
+    // a mean after the first ten frames (which build hedges, grass and maps)
+    if (++perf.frames > 10) perf.avg += (ms - perf.avg) / (perf.frames - 10); if (perf.frames > 30) perf.worst = Math.max(perf.worst, ms);
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

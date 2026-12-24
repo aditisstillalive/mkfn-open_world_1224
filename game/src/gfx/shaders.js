@@ -1,4 +1,4 @@
-// GLSL for every pass; terrain reads the wear texture and the mist texture, and all share light and fog.
+// GLSL for every pass; terrain reads the wear and mist textures, and all share light and fog.
 
 const NOISE = `
 float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
@@ -6,7 +6,10 @@ float vnoise(vec2 p) { vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 *
   return mix(mix(hash(i), hash(i + vec2(1, 0)), f.x), mix(hash(i + vec2(0, 1)), hash(i + vec2(1, 1)), f.x), f.y); }`;
 
 const COMMON = `
-uniform mat4 uViewProj; uniform vec3 uCam, uSun, uSunCol, uAmb, uFogCol; uniform float uFogDen, uTime, uNight;
+uniform mat4 uViewProj; uniform vec3 uCam, uSun, uSunCol, uAmb, uFogCol; uniform float uFogDen, uTime, uNight; uniform vec4 uPool[12];
+// warm light round the night's lamps and windows (s: reach)
+vec3 pool(vec3 p, vec3 c, float s) { vec3 o = vec3(0); if (uNight > 0.02) for (int i = 0; i < 12; i++) { vec3 d = p - uPool[i].xyz;
+  o += c * uNight * exp(-dot(d, d) / (uPool[i].w * uPool[i].w * s)); } return o; }
 uniform sampler2D uWear, uMist, uHeight;${NOISE}
 vec3 distanceFog(vec3 c, vec3 wp) {
   float d = length(wp - uCam);
@@ -58,12 +61,12 @@ void main() {
 }`;
 
 const TERRAIN_FS = `${FS}
-uniform sampler2D uField; uniform vec4 uVil[6], uPool[12]; flat in int vVil;
+uniform sampler2D uField; uniform vec4 uVil[6]; flat in int vVil;
 void main() {
   vec2 uv = vPos.xz / 2048.0;
   float n1 = vnoise(vPos.xz * 0.35), n2 = vnoise(vPos.xz * 0.05);
   vec3 base = vCol.rgb * (0.88 + 0.2 * n2 + 0.08 * n1);
-  // a village's strip fields: the crop from its grid, rows along each strip (fading with distance), soft by the hedges
+  // a village's strip fields: crop from its grid, rows along each strip, soft by the hedges
   if (vVil >= 0) {
     int n = vVil; vec2 d = vPos.xz - uVil[n].xy; float r = length(d);
     vec2 q = vec2(d.x * uVil[n].z - d.y * uVil[n].w, d.x * uVil[n].w + d.y * uVil[n].z) / vec2(34.0, 22.0), cell = floor(q), f = q - cell;
@@ -75,8 +78,8 @@ void main() {
       base = mix(base, crop * rows * (0.92 + 0.16 * n1), 0.88 * smoothstep(0.5, 1.8, edge) * (1.0 - vCol.a));
     }
   }
-  // grass → bent → earth → road; the busiest wear nearby hides bent grass by roads, and on a road's core
-  // two soft wheel lines run where the smoothed wear crosses its top, one each side of the crown
+  // grass → bent → earth → road; busy wear nearby hides bent grass by roads, and on a road's core
+  // two soft wheel lines, one each side of the road's crown
   float w = texture(uWear, uv).r, n3 = vnoise(vPos.xz * 1.7), n4 = vnoise(vPos.xz * 4.3), grain = n1 * 0.6 + n3 * 0.4;
   float near = w, ws = w;
   if (w > 0.02) for (int k = 0; k < 4; k++) {
@@ -85,7 +88,7 @@ void main() {
     if (w > 0.7) ws += texture(uWear, uv + d * 0.0008).r;
   }
   ws = w > 0.7 ? ws / 5.0 : w;
-  // the road's shoulder, darker where its wear falls away (from the filtered wear, so no cell edges show)
+  // the road's shoulder, darker where the filtered wear falls away
   float edge = (1.0 - smoothstep(0.8, 0.95, ws)) * smoothstep(0.5, 0.65, w);
   vec3 bent = mix(base, vec3(0.84, 0.78, 0.5), 0.45) * (0.97 + 0.12 * n3);
   vec3 earth = vec3(0.5, 0.4, 0.28) * (0.8 + 0.3 * grain);
@@ -102,12 +105,12 @@ void main() {
   c *= 1.0 - 0.25 * print * smoothstep(0.05, 0.18, w) * (1.0 - smoothstep(0.28, 0.45, w));
   c = light(c, normalize(vNor));
   // warm pools on the ground under lit windows and lamps
-  if (uNight > 0.02) for (int i = 0; i < 12; i++) { vec3 d = vPos - uPool[i].xyz; c += c * vec3(1.6, 1.05, 0.5) * uNight * exp(-dot(d, d) / (uPool[i].w * uPool[i].w)); }
+  c += pool(vPos, c * vec3(1.6, 1.05, 0.5), 1.0);
   float wisp = vnoise(vPos.xz * 0.012 + uTime * 0.006) * 0.6 + vnoise(vPos.xz * 0.05) * 0.4;
   ${fogged('max(unseen(vPos.xz) * (0.62 + 0.3 * wisp), 0.92 * mistAlong(vPos))')}
 }`;
 
-// uDrop > 0 casts a vertex along the sun onto the ground (from the height texture): a long shadow over the land
+// uDrop > 0 casts a vertex along the sun onto the ground: a long shadow over the land
 const DROP = `uniform float uDrop;
 vec3 drop(vec3 w) { if (uDrop == 0.0) return w; vec3 q = w - uSun * (w.y - texture(uHeight, w.xz / 2048.0).r) / max(uSun.y, 0.15);
   return vec3(q.x, texture(uHeight, q.xz / 2048.0).r + 0.3, q.z); }`;
@@ -115,11 +118,13 @@ const MODEL_VS = `${VS}
 uniform mat4 uModel;${DROP}
 void main() { vec4 wp = uModel * vec4(aPos, 1.0); wp.xyz = drop(wp.xyz); vPos = wp.xyz; vNor = mat3(uModel) * aNor; vCol = aCol; gl_Position = uViewProj * wp; }`;
 
-// uShadow > 0 draws the model flattened as its cast shadow: cool, fading into the distance
+// lamplight spills onto walls and people
+const POOLS = '  c += pool(vPos, vCol.rgb * vec3(0.42, 0.29, 0.14), 0.8);\n';
+// uShadow > 0 draws the model as its cool cast shadow, fading with distance
 const SHADE = 'void main() {\n  if (uShadow > 0.0) { o = vec4(0.06, 0.09, 0.2, uShadow * (1.0 - smoothstep(250.0, 800.0, length(vPos - uCam)))); return; }';
 const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow;',
   'max(unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * 0.6, 0.92 * mistAlong(vPos)) * (1.0 - uMistOff)')
-  .replace('void main() {', SHADE);
+  .replace('void main() {', SHADE).replace('  c += uSunCol', POOLS + '  c += uSunCol');
 
 // aInst = (x, y, z, yaw), aInst2 = (scale, r, g, b), aInst3 = (sway, _, _, _)
 const SCATTER_VS = `${VS}${DROP}
@@ -134,7 +139,7 @@ void main() {
   gl_Position = uViewProj * vec4(wp, 1.0);
 }`;
 
-// trees stand out of the mist bank as the land does: thick at the root, thin by the crown
+// trees rise out of the mist bank as the land does
 const SCATTER_FS = litFS('\nuniform float uShadow;', 'max(unseen(vPos.xz) * 0.7 * (1.0 - 0.75 * smoothstep(1.0, 12.0, vPos.y - texture(uHeight, vPos.xz / 2048.0).r)), 0.92 * mistAlong(vPos))').replace('void main() {', SHADE);
 
 // grass tufts near the walker; worn ground flattens and shortens them
@@ -175,17 +180,22 @@ void main() {
   vec3 deep = vec3(0.07, 0.17, 0.2) * (uAmb + uSunCol * 0.5);
   vec3 sky = mix(uHorizon, uZenith, clamp(rv.y * 2.2, 0.0, 1.0));
   vec3 c = mix(deep, sky, 0.3 + 0.6 * fres);
-  // a galloping pony (uSplash: x, z, heading, strength) churns foam: rings from its hooves and a streaked wake
+  // a pony in water (uSplash: x, z, heading, strength) churns rings and a wake
   vec2 sd = vPos.xz - uSplash.xy, fw = vec2(sin(uSplash.z), cos(uSplash.z));
   float sr = length(sd), foam = 0.0;
   if (uSplash.w > 0.0 && sr < 30.0) {
     float along = -dot(sd, fw), acr = abs(dot(sd, vec2(fw.y, -fw.x)));
     float ring = (0.5 + 0.5 * sin(sr * 7.0 - uTime * 11.0)) * exp(-sr * 0.7);
     float wake = smoothstep(0.45, 0.8, vnoise(vec2(acr * 2.5, along * 0.5 - uTime * 3.0))) * exp(-acr * 0.8 - max(along, 0.0) * 0.18) * step(-0.6, along);
-    foam = clamp(ring * 0.4 + wake * 0.65 + exp(-sr * sr * 0.8) * 0.3, 0.0, 1.0) * uSplash.w * (0.4 + 0.6 * r2) * 0.8;
+    // each hoof throws spray; the pony darkens the water under it
+    float hooves = 0.0;
+    for (int k = 0; k < 4; k++) { vec2 hp = fw * (k < 2 ? 0.6 : -0.6) + vec2(fw.y, -fw.x) * (k % 2 == 0 ? 0.22 : -0.22);
+      float hr = length(sd - hp); hooves += exp(-hr * hr * 10.0) * 1.3 + (0.5 + 0.5 * sin(hr * 18.0 - uTime * 14.0 + float(k) * 1.7)) * exp(-hr * 2.8) * 0.7; }
+    foam = clamp(ring * 0.25 + wake * 0.65 + hooves, 0.0, 1.0) * uSplash.w * (0.4 + 0.6 * r2) * 0.85;
+    c *= 1.0 - 0.6 * exp(-dot(sd, sd) * 0.7) * uSplash.w;
   }
   foam = max(foam, max(smoothstep(0.82, 0.95, r1 * 0.6 + r2 * 0.6) * min(1.0, vCol.a) * 0.35, clamp(vCol.a - 1.0, 0.0, 1.0) * (0.45 + 0.4 * r2)));
-  // foam and glints fade with distance, and the mist bank lies over water as over land
+  // foam and glints fade with distance; the mist bank lies over water too
   float near = 1.0 - smoothstep(150.0, 600.0, length(vPos - uCam));
   c = mix(c, vec3(0.92, 0.94, 0.94) * (uAmb + uSunCol * 0.7), foam * 0.9 * near);
   c = mix(vec3(0.22, 0.27, 0.24) * (uAmb + uSunCol * 0.6), c, near);
@@ -230,7 +240,7 @@ const GLOW_VS = `
 uniform mat4 uViewProj; uniform float uScreenH; uniform vec3 uCam;
 in vec3 aPos; in vec4 aCol; out vec4 vCol;
 void main() { gl_Position = uViewProj * vec4(aPos, 1.0); float d = length(aPos - uCam);
-  gl_PointSize = clamp(aCol.a * uScreenH * 2.4 / max(d, 1.0), 2.5, 70.0); vCol = aCol; }`;
+  gl_PointSize = clamp(aCol.a * uScreenH * 2.4 / max(d, 1.0), 2.5, 48.0); vCol = aCol; }`;
 
 const GLOW_FS = `
 uniform float uNight; in vec4 vCol; out vec4 o;

@@ -1,4 +1,4 @@
-// The map, painted from the world's own heightfield, wear grid and mist grid: relief, water, inked paths, blank mist.
+// The map, painted from the world's heightfield, wear and mist: relief, water, inked paths, blank mist.
 import { PLACES, REGIONS, BRIDGE_SITES, FORDS, WORLD_SIZE } from '../data/places.js';
 import { BENT, PATH, ROAD } from '../world/wear.js';
 
@@ -22,7 +22,7 @@ export function paintBase(T) {
   return px;
 }
 
-/** Base relief + mist + worn ground, composited into `out` (RGBA bytes) each time the map refreshes. */
+/** Relief + mist + worn ground, composited into `out` (RGBA) each time the map refreshes. */
 export function compositeMap(base, wear, fog, out) {
   const wr = wear.res / MAP_RES, fr = fog.res / MAP_RES, top = new Uint8Array(MAP_RES * MAP_RES);
   for (let j = 0; j < MAP_RES; j++) for (let i = 0; i < MAP_RES; i++) {
@@ -30,7 +30,7 @@ export function compositeMap(base, wear, fog, out) {
     for (let b = 0; b < wr; b++) for (let a = 0; a < wr; a++) w = Math.max(w, wear.grid[(j * wr + b) * wear.res + i * wr + a]);
     top[j * MAP_RES + i] = w;
   }
-  // paths and roads are inked a pixel wider each side so the network reads at a glance
+  // paths and roads inked a pixel wider each side to read at a glance
   for (let j = 0; j < MAP_RES; j++) for (let i = 0; i < MAP_RES; i++) {
     const k = (j * MAP_RES + i) * 4;
     let w = top[j * MAP_RES + i];
@@ -45,12 +45,12 @@ export function compositeMap(base, wear, fog, out) {
 
 const ICONS = { village: '⌂', greattree: '♣', windmill: '✣', stones: '⁘', arch: '∩', belltower: '♜', beacon: '♨', stilthut: '⌂', obelisk: '▲', barrow: '◠', tower: '♜', shrine: '✚', lighthouse: '☀', summit: '▲' };
 
-/** Ink the places, bridges, fords, region names and the walker onto a 2D context showing the map at `scale`. */
+/** Ink places, bridges, fords, region names and the walker onto a 2D context at `scale`. */
 export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
   const S = (v) => v * scale, I = opts.labels ? 1.5 : 1; // the full map: icons 1.5x, names 1.4x
   ctx.save();
   ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-  // each label tries a few spots around its mark and is dropped (unless `must`) if all overlap others
+  // a label tries spots round its mark; dropped (unless `must`) if all overlap
   const taken = [];
   const place = (text, x, y, spots, must) => {
     const w = ctx.measureText(text).width + 6, hh = parseFloat(ctx.font.match(/(\d+(\.\d+)?)px/)[1]) + 2;

@@ -23,7 +23,7 @@ export function makeProgram(gl, vsSrc, fsSrc, name) {
   return { p, u };
 }
 
-/** Set uniforms of the bound program by name: numbers as floats, arrays as vec3, vec4 or (16 long) mat4. */
+/** Set uniforms by name: numbers as floats, arrays as vec3, vec4s or (16 long) mat4. */
 export function setUniforms(gl, u, vals) {
   for (const k in vals) {
     const v = vals[k];
@@ -33,7 +33,7 @@ export function setUniforms(gl, u, vals) {
   }
 }
 
-/** Interleaved pos(3) nor(3) col(4) floats → a vertex array, with optional 16-bit or 32-bit indices. */
+/** Interleaved pos(3) nor(3) col(4) floats → a vertex array, with optional 16/32-bit indices. */
 export function makeMesh(gl, data, indices = null) {
   const vao = gl.createVertexArray(), vb = gl.createBuffer();
   gl.bindVertexArray(vao);
@@ -72,7 +72,7 @@ export function drawMesh(gl, m) {
   else gl.drawArraysInstanced(gl.TRIANGLES, 0, m.count, m.instances || 1);
 }
 
-/** A single-channel texture, linear-filtered: bytes (wear, mist, updated in place) or, with `float`, heights. */
+/** A linear-filtered one-channel texture: bytes (wear, mist) or, with `float`, heights. */
 export function makeByteTexture(gl, res, data, float = false, rows = res) {
   const t = gl.createTexture();
   gl.bindTexture(gl.TEXTURE_2D, t);

@@ -1,4 +1,4 @@
-// Woods, boulders, gorse, reeds and near-field grass, drawn instanced and placed by each region's data.
+// Woods, boulders, gorse, reeds and near grass, drawn instanced, placed by each region's data.
 import { MeshBuilder } from './meshBuilder.js';
 import { makeRng, fbm } from '../core/noise.js';
 import { REGIONS, PLACES, FORDS } from '../data/places.js';
@@ -16,7 +16,7 @@ export function scatterMeshes() {
   const reeds = new MeshBuilder();
   for (let i = 0; i < 7; i++) { const a = i * 0.9, r = 0.3 + (i % 3) * 0.25; reeds.at(Math.cos(a) * r, 0, Math.sin(a) * r, a, 1, 0.12 * (i % 2 ? 1 : -1)).box(0, 0, 0, 0.06, 1.8 + (i % 3) * 0.4, 0.06, [0.55, 0.52, 0.3]).box(0, 1.9, 0, 0.12, 0.35, 0.12, [0.4, 0.28, 0.16]).at(); }
   const tuft = new MeshBuilder(), W = [1, 1, 1];
-  // a clump of thin blades leaning out from its root, each a narrow sliver (both faces drawn)
+  // a clump of thin blades leaning out from its root
   for (let i = 0; i < 5; i++) {
     const a = i * 2.4, r = 0.05 + (i % 3) * 0.05, c = Math.cos(a), sn = Math.sin(a), h = 0.75 + (i % 4) * 0.12, lean = 0.22 + (i % 2) * 0.12;
     tuft.tri([c * r - sn * 0.035, 0, sn * r + c * 0.035], [c * r + sn * 0.035, 0, sn * r - c * 0.035], [c * (r + lean), h, sn * (r + lean)], W);
@@ -24,11 +24,11 @@ export function scatterMeshes() {
   return Object.fromEntries(Object.entries({ pine, oak, birch, rock, gorse, reeds, tuft }).map(([k, b]) => [k, b.data()]));
 }
 
-/** Instance lists (x,y,z,yaw, scale,r,g,b, sway,0,0,0) for each scatter kind across the whole upland. */
+/** Instance lists (x,y,z,yaw, scale,r,g,b, sway,0,0,0) for each scatter kind. */
 export function scatterInstances(T, seed = 5) {
   const rng = makeRng(seed), out = { pine: [], oak: [], birch: [], rock: [], gorse: [], reeds: [] };
   const clear = (x, z) => PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > (p.kind === 'village' ? 85 : 26)) && FORDS.every((f) => Math.hypot(f.x - x, f.z - z) > 30);
-  // each region's woods have their own cast: green oaks on the commons, rusting birch on the moor, blue pines by the tarns
+  // each region's woods have their own cast: green commons, rusting moor, blue tarns
   const TINT = { commons: [1, 1, 0.95], fen: [1.05, 1.02, 0.75], downs: [1.08, 1.05, 0.85], bracken: [1.35, 0.92, 0.55], tarns: [0.78, 0.95, 1.05], fells: [0.9, 0.94, 0.9] };
   const add = (kind, x, z, s, sway, sink = 0.2) => {
     const v = 0.85 + rng() * 0.3, t = kind === 'rock' ? [1, 1, 1] : TINT[REGIONS[T.regionAt(x, z)].id];
@@ -53,8 +53,8 @@ export function scatterInstances(T, seed = 5) {
 
 const FLOWERS = [[1.25, 1.22, 1.1], [1.3, 1.05, 0.3], [0.85, 0.55, 1.05], [1.2, 0.5, 0.4]];
 
-/** Near-field ground cover on a stable jittered grid within `radius` of a point (rebuilt as the walker moves):
- *  grass tufts of varied height and colour, heather patches and flowers, and [stones] for the scatter pass. */
+/** Near ground cover on a stable jittered grid within `radius` (rebuilt as the walker moves): grass, crops,
+ *  heather and flowers, and [stones]. */
 export function grassAround(T, cx, cz, radius = 42) {
   const out = [], stones = [], step = 1.15, i0 = Math.floor((cx - radius) / step), i1 = Math.ceil((cx + radius) / step);
   const j0 = Math.floor((cz - radius) / step), j1 = Math.ceil((cz + radius) / step);
@@ -74,14 +74,12 @@ export function grassAround(T, cx, cz, radius = 42) {
       }
       continue;
     }
-    // in a field: stalks of wheat, bare plough, short green crop
+    // in a field: wheat stalks, bare plough, short green crop
     const crop = fieldAt(x, z)?.crop;
     if (crop) {
       if (crop !== 'plough') out.push(x, y - 0.05, z, jx * 6.28, crop === 'wheat' ? 0.5 + jz * 0.15 : 0.22, ...(crop === 'wheat' ? [0.86, 0.72, 0.36] : [0.42, 0.6, 0.24]), 0, 0, 0, 0);
       continue;
     }
-    // close by, short grass grows dense
-    if (r < 14) for (const o of [0.5]) out.push(x + o * step * (jz - 0.5) * 2, y - 0.05, z + o * step, jx * 9 + o, 0.14 + o * 0.12, col[0] * 1.1, col[1] * 1.15, col[2], 0, 0, 0, 0);
     const tall = fbm(x / 9, z / 9, 2, 4), dry = fbm(x / 23, z / 23, 2, 8), heath = fbm(x / 17, z / 17, 2, 12);
     let s = (0.2 + jz * 0.2) * (0.55 + 1.1 * tall), c = [col[0] * 1.15, col[1] * 1.15, col[2]];
     const d = Math.max(0, Math.min(1, (dry - 0.45) * 2.5)) * 0.6;

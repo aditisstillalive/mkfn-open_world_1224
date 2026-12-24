@@ -8,7 +8,7 @@ export const FIELD_VILLAGES = PLACES.filter((p) => p.kind === 'village').map((p,
 const hash = (i, j, n) => { const s = Math.sin(i * 127.1 + j * 311.7 + n * 74.7) * 43758.5453; return s - Math.floor(s); };
 const at = (n, u, v) => { const { p, a } = FIELD_VILLAGES[n], c = Math.cos(a), s = Math.sin(a); return [p.x + u * CW * c + v * CH * s, p.z - u * CW * s + v * CH * c]; };
 
-/** Crop index (0 meadow, 1 wheat, 2 plough, 3 green) of cell (i, j) round village n; 0 outside the ring. */
+/** Crop (0 meadow, 1 wheat, 2 plough, 3 green) of cell (i, j) round village n; 0 outside the ring. */
 export function cropOf(n, i, j) {
   const [x, z] = at(n, i + 0.5, j + 0.5), { p } = FIELD_VILLAGES[n], r = Math.hypot(x - p.x, z - p.z);
   return r > R0 && r < R1 ? [0, 0, 1, 1, 2, 3, 3, 0][Math.floor(hash(i, j, n) * 8)] : 0;
