@@ -10,7 +10,8 @@ const backdrop = (H, w, h) => { fitCanvas(H, w, h); H.ctx.fillStyle = '#1e160e';
 
 export function drawMapView(H, g, w, h, ending = false) {
   const ctx = backdrop(H, w, h);
-  H.refreshMap();
+  // the whole map, re-inked at most once a second while it is open
+  if (!(performance.now() - H.fullAt < 1000)) { H.refreshMap(); H.fullAt = performance.now(); }
   const size = Math.min(h - 40, w * 0.62), ox = 24, oy = (h - size) / 2, f = (k) => Math.round(size * k);
   ctx.fillStyle = '#e9dcbc'; ctx.fillRect(ox - 10, oy - 10, size + 20, size + 20);
   ctx.strokeStyle = '#5a3a1c'; ctx.lineWidth = 3; ctx.strokeRect(ox - 6, oy - 6, size + 12, size + 12);

@@ -12,7 +12,11 @@ export function makeHud(canvas, g) {
   H.map.width = H.map.height = MAP_RES;
   H.base = paintBase(g.terrain);
   H.img = new ImageData(MAP_RES, MAP_RES);
-  H.refreshMap = () => { compositeMap(H.base, g.wear, g.fog, H.img.data); H.map.getContext('2d').putImageData(H.img, 0, 0); };
+  // re-ink the map, or only the square [x0, y0, x1, y1) of it (map pixels)
+  H.refreshMap = (x0 = 0, y0 = 0, x1 = MAP_RES, y1 = MAP_RES) => {
+    [x0, y0] = [x0, y0].map((v) => Math.max(0, v | 0)); [x1, y1] = [x1, y1].map((v) => Math.min(MAP_RES, v | 0));
+    compositeMap(H.base, g.wear, g.fog, H.img.data, x0, y0, x1, y1); H.map.getContext('2d').putImageData(H.img, 0, 0, x0, y0, x1 - x0, y1 - y0);
+  };
   H.refreshMap();
   return H;
 }
@@ -39,7 +43,8 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   fitCanvas(H, w, h);
   ctx.clearRect(0, 0, w, h);
   H.mapClock -= opts.dt || 0.016;
-  if (H.mapClock <= 0) { H.refreshMap(); H.mapClock = 1; }
+  // once a second, re-ink only what the minimap shows (200 m round the walker)
+  if (H.mapClock <= 0) { const c = g.player.x * MAP_RES / 2048, d = g.player.z * MAP_RES / 2048; H.refreshMap(c - 56, d - 56, c + 56, d + 56); H.mapClock = 1; }
   const p = g.player, task = currentTask(g.tasks, g), st = journeyStats(g);
   const u = Math.max(0.7, Math.min(1.15, h / 860));
   ctx.save(); ctx.scale(u, u); const W = w / u, Hh = h / u;

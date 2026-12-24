@@ -23,15 +23,16 @@ export function paintBase(T) {
 }
 
 /** Relief + mist + worn ground into `out` on each refresh. */
-export function compositeMap(base, wear, fog, out) {
-  const wr = wear.res / MAP_RES, fr = fog.res / MAP_RES, top = new Uint8Array(MAP_RES * MAP_RES);
-  for (let j = 0; j < MAP_RES; j++) for (let i = 0; i < MAP_RES; i++) {
+const TOP = new Uint8Array(MAP_RES * MAP_RES);
+export function compositeMap(base, wear, fog, out, x0 = 0, y0 = 0, x1 = MAP_RES, y1 = MAP_RES) {
+  const wr = wear.res / MAP_RES, fr = fog.res / MAP_RES, top = TOP;
+  for (let j = Math.max(0, y0 - 1); j < Math.min(MAP_RES, y1 + 1); j++) for (let i = Math.max(0, x0 - 1); i < Math.min(MAP_RES, x1 + 1); i++) {
     let w = 0;
     for (let b = 0; b < wr; b++) for (let a = 0; a < wr; a++) w = Math.max(w, wear.grid[(j * wr + b) * wear.res + i * wr + a]);
     top[j * MAP_RES + i] = w;
   }
   // paths inked a pixel wider each side
-  for (let j = 0; j < MAP_RES; j++) for (let i = 0; i < MAP_RES; i++) {
+  for (let j = y0; j < y1; j++) for (let i = x0; i < x1; i++) {
     const k = (j * MAP_RES + i) * 4;
     let w = top[j * MAP_RES + i];
     for (let b = Math.max(0, j - 1); b <= Math.min(MAP_RES - 1, j + 1); b++) for (let a = Math.max(0, i - 1); a <= Math.min(MAP_RES - 1, i + 1); a++) { const v = top[b * MAP_RES + a]; if (v >= PATH && v > w) w = v; }
