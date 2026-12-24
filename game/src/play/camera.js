@@ -35,3 +35,11 @@ export function lookoutPose(T, x, z, t = 0, back = 3.8, up = 3.2) {
   const ex = x - s * back + c * 1.5, ez = z - c * back - s * 1.5;
   return [[ex, Math.max(y + up, T.heightAt(ex, ez) + 1.5), ez], [x + s * 260, T.heightAt(v.x, v.z) - 20, z + c * 260]];
 }
+
+/** Advance the look-out by dt; false once it ends: after 7 s, or past a 0.5 s grace on a step key or a deliberate look. */
+export function lookoutHolds(lk, input, dt) {
+  const m = Math.abs(input.lookX) + Math.abs(input.lookY);
+  if ((lk.t += dt) <= 0.5) return true;
+  lk.look = (lk.look || 0) + m;
+  return lk.t < 7 && !input.fwd && !input.side && m <= 4 && lk.look <= 12;
+}

@@ -2,7 +2,7 @@
 import { makeHud, drawHud } from './ui/hud.js';
 import { drawMapView, drawTitle, drawNotice } from './ui/mapView.js';
 import { makeGame, advance, rebuildNetwork } from './play/game.js';
-import { makeCamera, stepCamera, poseCamera, lookoutPose } from './play/camera.js';
+import { makeCamera, stepCamera, poseCamera, lookoutPose, lookoutHolds } from './play/camera.js';
 import { makeInput } from './play/input.js';
 import { saveTo, loadFrom } from './play/save.js';
 import { makeSound } from './play/sound.js';
@@ -21,13 +21,14 @@ if (!R) {
 
 function start() {
   const cam = makeCamera(), input = makeInput(view), sound = makeSound(g);
-  let mode = shot ? 'shot' : 'title', last = performance.now(), saveClock = 20, lost = false;
+  let mode = shot ? 'shot' : 'title', last = performance.now(), saveClock = 20, lost = false, fade = 0, from;
   // frame cost in ms (whole frame, and the simulation alone), read by tools/perftest.mjs
   const perf = (window.__perf = { frames: 0, avg: 0, worst: 0, sim: 0, simWorst: 0 });
   const setMode = (m) => { mode = m; input.clear(); input.lock(m === 'play'); };
 
-  view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; });
-  view.addEventListener('webglcontextrestored', () => { R = createRenderer(view, g); lost = !R; });
+  // while the context is lost: no held keys, no pointer lock, no sound
+  view.addEventListener('webglcontextlost', (e) => { e.preventDefault(); lost = true; input.lock(false); sound.quiet(true); });
+  view.addEventListener('webglcontextrestored', () => { R = createRenderer(view, g); lost = !R; if (R) { input.lock(mode === 'play'); sound.quiet(false); } });
 
   // a bad save starts a fresh journey
   if (!shot && !params.has('new')) { try { loadFrom(localStorage, g, () => rebuildNetwork(g, true)); } catch { } }
@@ -52,7 +53,7 @@ function start() {
     const t0 = performance.now(), dt = Math.min(0.1, (now - last) / 1000); last = now;
     input.poll();
     const k = Math.min(2, devicePixelRatio || 1), w = Math.floor(innerWidth * k), h = Math.floor(innerHeight * k);
-    if (lost) { drawNotice(H, w, h, 'The graphics context was lost', 'Waiting for the browser to give it back…'); requestAnimationFrame(frame); return; }
+    if (lost) { input.drop(); drawNotice(H, w, h, 'The graphics context was lost', 'Waiting for the browser to give it back…'); requestAnimationFrame(frame); return; }
     if (mode === 'title') {
       g.player.speed = 0;
       stepCamera(cam, g.player, { lookX: 40 * dt, lookY: 0 }, g.terrain, dt);
@@ -65,8 +66,12 @@ function start() {
       perf.sim += (sm - perf.sim) * 0.05; if (perf.frames > 30) perf.simWorst = Math.max(perf.simWorst, sm);
       const lk = g.lookout, p = g.player;
       // a finished cairn earns a look-out over the land below, until you move or look
-      if (lk && (lk.t += dt) < 7 && p.speed < 0.5 && !input.lookX && !input.lookY) poseCamera(cam, ...lookoutPose(g.terrain, p.x, p.z, lk.t), 1.05);
-      else { g.lookout = null; stepCamera(cam, p, input, g.terrain, dt); }
+      if (lk && lookoutHolds(lk, input, dt)) { poseCamera(cam, ...lookoutPose(g.terrain, p.x, p.z, lk.t), 1.05); from = [cam.eye, cam.look]; fade = 0.6; }
+      else {
+        g.lookout = null; stepCamera(cam, p, input, g.terrain, dt);
+        // then ease back to the follow camera
+        if ((fade -= dt) > 0) { const s = fade / 0.6, b = s * s * (3 - 2 * s), mix = (a, f) => a.map((v, i) => v + (f[i] - v) * b); cam.eye = mix(cam.eye, from[0]); cam.look = mix(cam.look, from[1]); }
+      }
       if (input.ui.map) setMode('map');
       saveClock -= dt;
       if (saveClock <= 0) { saveClock = 20; saveTo(localStorage, g); }

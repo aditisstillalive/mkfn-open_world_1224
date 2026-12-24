@@ -57,6 +57,7 @@ export function restore(g, text, rebuildNetwork) {
   g.wear.grid.set(wear); g.wear.reindex();
   g.fog.grid.set(fog); g.fog.changed = true;
   rebuildNetwork();
+  for (const q of [g.player, g.player.pony]) q.y = g.bridgeAt(q.x, q.z)?.deck ?? g.terrain.heightAt(q.x, q.z);
   if (g.player.carrying) aimCarry(g.tasks, g.player);
   for (const [k, n] of Object.entries(isObj(d.S.trips) ? d.S.trips : {})) if (g.S.links[k] && num(n)) g.S.links[k].trips = n;
   return true;

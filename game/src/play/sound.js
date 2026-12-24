@@ -5,7 +5,7 @@ const STEP_SOUND = { grass: [900, 0.18, 0.05], 'trodden grass': [1100, 0.2, 0.05
   bog: [380, 0.35, 0.09], ford: [700, 0.45, 0.12], bridge: [260, 0.5, 0.06], 'steep climb': [1300, 0.25, 0.05] };
 
 export function makeSound(g) {
-  let ctx, noise, wind, windF, rain, master, lastStep = 0, bellClock = 4;
+  let ctx, hush = false, noise, wind, windF, rain, master, lastStep = 0, bellClock = 4;
   const filtered = (type, freq) => {
     const src = ctx.createBufferSource(), f = ctx.createBiquadFilter();
     src.buffer = noise; f.type = type; f.frequency.value = freq;
@@ -13,10 +13,10 @@ export function makeSound(g) {
     return [src, f];
   };
   const wake = () => {
-    if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
+    if (ctx) { if (ctx.state === 'suspended') ctx.resume()?.catch?.(() => {}); return; }
     if (!window.AudioContext) return;
     ctx = new AudioContext();
-    master = ctx.createGain(); master.gain.value = 0.6; master.connect(ctx.destination);
+    master = ctx.createGain(); master.gain.value = hush ? 0 : 0.6; master.connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const loop = (freq, q) => {
@@ -45,6 +45,7 @@ export function makeSound(g) {
   };
 
   return {
+    quiet(on) { hush = on; master?.gain.setTargetAtTime(on ? 0 : 0.6, ctx.currentTime, 0.05); },
     update(dt, playing) {
       if (!ctx) return;
       const p = g.player, L = g.light, t = ctx.currentTime;

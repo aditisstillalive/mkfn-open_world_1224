@@ -7,7 +7,7 @@ import { groundAt } from '../game/src/play/groundRules.js';
 import { serialize, restore, packGrid, unpackGrid } from '../game/src/play/save.js';
 import { linkKey, CAIRN_STONES } from '../game/src/world/settlements.js';
 import { FOLK } from '../game/src/data/folk.js';
-import { lookoutPose } from '../game/src/play/camera.js';
+import { lookoutPose, lookoutHolds } from '../game/src/play/camera.js';
 
 const base = makeGame();
 const fresh = () => makeGame(base.terrain);
@@ -93,6 +93,22 @@ test('a cairn takes five stones and lifts the mist around it', () => {
   assert.ok(eye[1] > g.terrain.heightAt(eye[0], eye[2]) + 1 && look[1] < eye[1]);
   const w = placeById('wendlow'), toW = Math.atan2(w.x - eye[0], w.z - eye[2]), toLook = Math.atan2(look[0] - eye[0], look[2] - eye[2]);
   assert.ok(Math.abs(Math.atan2(Math.sin(toW - toLook), Math.cos(toW - toLook))) < 0.3);
+});
+
+test('the look-out holds through the grace and mouse jitter, ends on a real look, a step or 7 s', () => {
+  const run = (frames) => { const lk = { t: 0 }; return frames.map(([lx, fwd = 0]) => lookoutHolds(lk, { lookX: lx, lookY: 0, fwd, side: 0 }, 0.1)); };
+  assert.ok(run([[40, 1], [9, 1], [0, 1], [1], [1], [-1], [1]]).every(Boolean));
+  assert.deepEqual(run([[0], [0], [0], [0], [0], [0], [0], [9]]).slice(-2), [true, false]);
+  assert.equal(run([...Array(6)].map(() => [0]).concat([[0, 1]])).at(-1), false);
+  assert.equal(run([...Array(30)].map(() => [3])).at(-1), false);
+  assert.equal(run([...Array(71)].map(() => [0])).at(-1), false);
+});
+
+test('a loaded save sets the walker and pony on the ground', () => {
+  const g = fresh(); g.player.x = 1234; g.player.pony.x = 1240;
+  const h = fresh(); h.player.y = h.player.pony.y = -99;
+  assert.ok(restore(h, serialize(g), () => rebuildNetwork(h)));
+  for (const q of [h.player, h.player.pony]) assert.ok(Math.abs(q.y - h.terrain.heightAt(q.x, q.z)) < 1e-6);
 });
 
 test('60 Hz and 144 Hz frames move the walker the same distance', () => {

@@ -11,7 +11,7 @@ export function makeInput(target) {
   });
   addEventListener('keyup', (e) => keys.delete(e.code));
   addEventListener('blur', () => keys.clear());
-  target.addEventListener('mousedown', (e) => { dragging = true; input.ui.start = true; if (lockable && e.button === 0 && target.requestPointerLock) target.requestPointerLock(); });
+  target.addEventListener('mousedown', (e) => { dragging = true; input.ui.start = true; if (lockable && e.button === 0 && target.requestPointerLock) target.requestPointerLock()?.catch?.(() => {}); });
   addEventListener('mouseup', () => { dragging = false; });
   addEventListener('mousemove', (e) => { if (dragging || document.pointerLockElement === target) { input.lookX += e.movementX; input.lookY += e.movementY; } });
   target.addEventListener('wheel', (e) => { input.zoom = Math.max(-3, Math.min(14, input.zoom + e.deltaY * 0.01)); }, { passive: true });
@@ -25,6 +25,8 @@ export function makeInput(target) {
   input.endFrame = () => { input.lookX = input.lookY = 0; input.ui = {}; };
   /** Called on every change of screen, so a key from the map never fires in play. */
   input.clear = () => { input.pressed = {}; input.endFrame(); };
+  /** Also lets go of held keys. */
+  input.drop = () => { keys.clear(); input.clear(); };
   /** Only play grabs the pointer. */
   input.lock = (on) => { lockable = on; if (!on && document.pointerLockElement === target) document.exitPointerLock(); };
   return input;
