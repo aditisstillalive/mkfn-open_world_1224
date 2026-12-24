@@ -21,14 +21,17 @@ export function makeTravellers(seed = 7) {
   return { list: [], rng: makeRng(seed), spawnClock: 0, nextId: 1 };
 }
 
-function spawnOn(TR, S, key) {
-  const L = S.links[key], a = placeById(L.a), b = placeById(L.b);
-  const type = folkById[TR.rng.pick(folkForLink(a, b, L.lamps.length > 0))], fwd = TR.rng() < 0.5, t = TR.rng() * L.length;
+/** A traveller on link `key`: a type the link allows, going either way from anywhere on it (`pick` may choose). */
+export function spawnOn(TR, S, key, pick = {}) {
+  const L = S.links[key], a = placeById(L.a), b = placeById(L.b), kinds = folkForLink(a, b, L.lamps.length > 0);
+  if (pick.type && !kinds.includes(pick.type)) return null;
+  const type = folkById[pick.type || TR.rng.pick(kinds)], fwd = pick.fwd ?? TR.rng() < 0.5, t = pick.t ?? TR.rng() * L.length;
   const from = fwd ? a : b, to = fwd ? b : a, tr = { id: TR.nextId++, type, key, dir: fwd ? 1 : -1, t, seg: 0, x: 0, z: 0, heading: 0, stride: 0,
     speed: type.speed * (0.9 + TR.rng() * 0.2), pause: 0, goods: GOODS[from.gives] || 'news', to: to.name,
     flock: type.companion === 'sheep' ? [0, 1, 2, 3].map(() => ({ ox: TR.rng.range(-3, 3), oz: TR.rng.range(-5, -1), x: 0, z: 0, h: 0 })) : null };
   placeOnPath(tr, L);
   TR.list.push(tr);
+  return tr;
 }
 
 function placeOnPath(tr, L) {

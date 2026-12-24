@@ -3,7 +3,7 @@ import { lookoutPose, makeCamera, stepCamera } from './play/camera.js';
 import { placeById } from './data/places.js';
 import { rebuildNetwork, stackStone, notice } from './play/game.js';
 import { sightRadius } from './world/fogOfWar.js';
-import { stepTravellers } from './world/travellers.js';
+import { stepTravellers, spawnOn } from './world/travellers.js';
 import { pathLength } from './world/roadNetwork.js';
 import { stepBridges, CAIRN_STONES, LAMP_TRIPS, lightLink } from './world/settlements.js';
 import { makeRng, valueNoise } from './core/noise.js';
@@ -64,10 +64,11 @@ function replayJourney(g, legs, opts = {}) {
 // Each shot: sky, where the walker stands and faces, and the camera.
 const SHOTS = {
   // the look-out a finished cairn earns: the roads you made, threading the valley below
-  cover: { hour: 17.85, weather: 'fair', frontier: [{ route: [[1110, 1632], [1150, 1596], [1195, 1568], [1233.6, 1552.3]], passes: 1.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 }],
-    at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.8, 1.4], ponyTurn: 4.3, lastStone: 'kettle', cam: {},
-    walkOn: [8, 0.64, true], walkers: [['lamplighter', 0, -1, 0.6], ['carter', 5, 1, -0.7], ['pilgrim', 10, -1, 0.7], ['minstrel', 14, 1, -0.5]],
-    cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe', 'oldthorn'], track: 'reach:lookout' },
+  cover: { hour: 17.85, weather: 'fair', frontier: [{ route: [[1226, 1578], [1229, 1565]], passes: 2 }, { route: [[1229, 1565], [1233.6, 1552.3]], passes: 0.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 },
+      { route: ['wendlow', [880, 1712], [730, 1740], 'lookout'], passes: 6 }],
+    at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.4, 0.6], ponyTurn: 0.9, lastStone: 'kettle', cam: {},
+    onLink: ['kettle|wendlow', 7, [1233.6, 1552.3], [['pedlar', 38, true], ['shepherd', 50, false], ['herbwife', 64, true], ['lamplighter', 80, false]]],
+    cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe', 'oldthorn'], track: 'cairn:lookout' },
   // the road you made into lit Wendlow and on to the arch, with a fresh trail of your own leaving it for the grass
   road: { hour: 17.6, weather: 'fair', onLeg: [0, 0.6, true], face: 'hollowarch', pony: [2.6, 2.2], cam: { back: 6.2, up: 2.9, side: -1.3, lookUp: 0.6, fov: 1.0 },
     frontier: [{ route: ['wendlow', [930, 1800], 'hollowarch'], passes: 4 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 2 }],
@@ -148,6 +149,15 @@ export function setupShot(g, name, over = {}) {
   q.x = p.x + ox * c + oz * sn; q.z = p.z - ox * sn + oz * c;
   Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: ph + (s.ponyTurn || 0), speed: s.mounted ? 7 : 0, stride: 1.3 });
   if (s.walkers) poseWalkers(g, s, i0);
+  // or travellers of one link, as the game spawns them, spaced down its path from the end at `from`
+  if (s.onLink) {
+    const [key, trips, from, list] = s.onLink, L = g.S.links[key], end = L.path[0], toStart = Math.hypot(end[0] - from[0], end[1] - from[1]) < 40;
+    L.trips = Math.max(L.trips, trips); g.TR.list = g.TR.list.filter((t) => t.key !== key);
+    list.forEach(([type, d, away], n) => {
+      const at = toStart ? d : L.length - d, fwd = away ? toStart : !toStart, tr = spawnOn(g.TR, g.S, key, { type, fwd, t: fwd ? at : L.length - at });
+      if (!tr) throw new Error(`${type} does not travel ${key}`); tr.stride = n * 1.7;
+    });
+  }
   if (s.ending) g.ended = true;
   g.tracked = s.track || null;
   // the game's own moments: the last stone on a cairn, then whatever the walker's place calls for
