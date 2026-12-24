@@ -45,7 +45,7 @@ export function createRenderer(canvas, g) {
   // tree shadows (the first five kinds): only within 340 m of the eye
   R.treeShade = Object.keys(si).slice(0, 5).map((k) => ({ m: makeMesh(gl, sm[k]), all: si[k] }));
   R.tuft = makeMesh(gl, sm.tuft); R.stone = makeMesh(gl, sm.rock);
-  R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.62, 0.53, 0.41], 7, 0.75).data());
+  R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.88, 0.82, 0.7], 7, 0.8).data());
   const upload = (fig) => ({ ...fig, parts: fig.parts.map((p) => ({ ...p, m: makeMesh(gl, p.mesh) })) });
   R.hero = upload(buildPerson(HERO, true)); R.pony = upload(buildPony()); R.sheep = upload(buildSheep()); R.oxcart = upload(buildOxCart());
   R.folk = Object.fromEntries(FOLK.map((f) => [f.id, upload(buildPerson(f))]));
@@ -97,7 +97,9 @@ function buildHedges(R, g, only = -1) {
       const on = [...Array(n)].map((_, k) => { const [x, z] = at((k + 0.5) / n);
         // no hedge where a used trail runs, anywhere across its width or length
         const clear = [[0, 0], [2.2, 0], [-2.2, 0], [0, 1.4], [0, -1.4]].every(([a, c]) => !worn(x + ux * a + uz * c, z + uz * a - ux * c));
-        return k >> 1 !== gap >> 1 && T.waterDepthAt(x, z) <= 0 && T.slopeAt(x, z) <= 0.3 && clear && kept.push(x, z) > 0; });
+        return [k >> 1 !== gap >> 1 && T.waterDepthAt(x, z) <= 0 && T.slopeAt(x, z) <= 0.3 && clear, clear, x, z]; })
+        // and no lone end piece left standing beside one
+        .map(([ok, , x, z], k, a) => ok && !(a[k - 1] && !a[k - 1][1]) && !(a[k + 1] && !a[k + 1][1]) && kept.push(x, z) > 0);
       // joints on a gently wandering line (true at the corners), softly swelling; every stretch end capped
       const sp = l / n, J = [...Array(n + 1)].map((_, k) => {
         const w = k % n ? (hs(i * 7 + k) - 0.5) * 0.25 : 0, [ax, az] = at(k / n), x = ax + uz * w, z = az - ux * w, e = k && !on[k - 1] || k < n && !on[k], f = e ? 0.8 : 1;
@@ -293,11 +295,14 @@ export function drawFrame(R, g, cam, w, h) {
   const wet = T.waterDepthAt(q.x, q.z) > 0.05;
   if (q.speed > 4 && !wet && g.wear.at(q.x, q.z) > 90) {
     const sh = Math.sin(q.heading), ch = Math.cos(q.heading), y0 = q.y, at = (back, side) => [q.x - sh * back + ch * side, q.z - ch * back - sh * side];
+    // soft pale puffs that swell, rise and fade as they age
+    gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
     for (let i = 0; i < 10; i++) {
       const ph = (g.time * 1.4 + i / 10) % 1, side = (((i * 7) % 10) / 10 - 0.5) * (1 + ph * 1.6);
-      const [x, z] = at((i % 2 ? 0.7 : -0.6) + ph * 3, side), y = y0 + 0.15 + ph * 1.1;
-      draw(R.dust, mat4.trs(x, y, z, i, 0, (0.12 + ph * 0.3) * (1 - ph * 0.85)), y);
+      const [x, z] = at((i % 2 ? 0.7 : -0.6) + ph * 3, side), y = y0 + 0.2 + ph * 1.1;
+      setUniforms(gl, mu, { uFade: 0.55 + 0.42 * ph }); draw(R.dust, mat4.trs(x, y, z, i, 0, (0.22 + ph * 0.55) * (1 - ph * 0.4)), y);
     }
+    setUniforms(gl, mu, { uFade: 0 }); gl.depthMask(true); gl.disable(gl.BLEND);
   }
   if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, shinL: 1.2, shinR: 1.2, armL: -0.5, armR: -0.5 });
   else if (g.lookout) {

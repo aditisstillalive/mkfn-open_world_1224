@@ -42,14 +42,14 @@ in vec3 vPos, vNor; in vec4 vCol; out vec4 o;`;
 // mist of strength `k` over colour c, then distance fog
 const fogged = (k, a = '1.0') => `c = mix(c, mistColor(), ${k});
   o = vec4(distanceFog(c, vPos), ${a});`;
-const litFS = (pre, k) => `${FS}${pre}
+const litFS = (pre, k, a = '1.0') => `${FS}${pre}
 void main() {
   vec3 n = normalize(vNor), v = normalize(uCam - vPos);
   vec3 c = light(vCol.rgb, n) + vCol.rgb * vCol.a * (0.25 + 0.85 * uNight);
   // warm rim, strongest against a low sun; figures (uRim) catch it more
   float rim = pow(1.0 - max(dot(n, v), 0.0), 3.0 + uRim);
   c += uSunCol * vec3(1.0, 0.82, 0.6) * rim * (0.12 + 0.9 * max(dot(-v, uSun), 0.0)) * (0.8 + uRim * 1.5 * (1.0 - smoothstep(0.15, 0.6, uSun.y)));
-  ${fogged(k)}
+  ${fogged(k, a)}
 }`;
 
 // water uses it too (vPos, vCol)
@@ -100,7 +100,7 @@ void main() {
   vec3 bent = mix(base, vec3(0.84, 0.78, 0.5), 0.45) * (0.97 + 0.12 * n3);
   vec3 earth = vec3(0.5, 0.4, 0.28) * (0.8 + 0.3 * grain);
   // near the eye: a fine detail layer, deeper ruts and a crisp, broken edge where path meets grass (all gone by 60 m)
-  float nd = 1.0 - smoothstep(25.0, 60.0, length(vPos - uCam)), fine = vnoise(vPos.xz * 11.0) * 0.6 + vnoise(vPos.xz * 23.0) * 0.4;
+  float nd = 1.0 - smoothstep(25.0, 60.0, length(vPos - uCam)), fine = vnoise(mat2(0.8, 0.6, -0.6, 0.8) * vPos.xz * 9.3) * 0.5 + vnoise(mat2(0.5, -0.87, 0.87, 0.5) * vPos.xz * 17.1) * 0.3 + vnoise(vPos.xz * 31.7) * 0.2;
   float rut = exp(-pow((ws - 0.93) / 0.035, 2.0)) * (0.7 + 0.3 * n3);
   vec3 road = mix(vec3(0.7, 0.63, 0.49), vec3(0.86, 0.8, 0.66), grain) * (1.0 - (0.24 + 0.3 * nd) * rut) * (1.0 - 0.16 * edge);
   vec2 sc = vPos.xz * 2.6, sf = fract(sc) - 0.5;
@@ -113,7 +113,7 @@ void main() {
   vec2 pc = vPos.xz * 2.4, pf = fract(pc) - 0.5;
   float print = step(0.8, hash(floor(pc) + 3.1)) * (1.0 - smoothstep(0.16, 0.3, length(pf * vec2(1.0, 0.55))));
   c *= 1.0 - (0.25 + 0.2 * nd) * print * smoothstep(0.05, 0.18, w) * (1.0 - smoothstep(0.28, 0.45, w));
-  c *= 1.0 + (fine - 0.5) * 0.3 * nd;
+  c *= 1.0 + (fine - 0.5) * 0.16 * nd;
   c = light(c, normalize(vNor));
   // warm pools on the ground under lit windows and lamps
   c += pool(vPos, c * vec3(1.6, 1.05, 0.5), 1.0);
@@ -137,8 +137,8 @@ void main() { vec4 wp = uModel * vec4(aPos, 1.0); wp.xyz = drop(wp.xyz); vPos = 
 const POOLS = '  c += pool(vPos, vCol.rgb * vec3(0.42, 0.29, 0.14), 0.8);\n';
 // uShadow > 0 draws the model as its cast shadow
 const SHADE = 'void main() {\n  if (uShadow > 0.0) { o = vec4(0.06, 0.09, 0.2, uShadow * (1.0 - smoothstep(250.0, 800.0, length(vPos - uCam)))); return; }';
-const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow, uRim;',
-  'max(unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * 0.6, 0.92 * mistAlong(vPos)) * (1.0 - uMistOff)')
+const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow, uRim, uFade;',
+  'max(unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * 0.6, 0.92 * mistAlong(vPos)) * (1.0 - uMistOff)', '1.0 - uFade')
   .replace('void main() {', SHADE).replace('  c += uSunCol', POOLS + '  c += uSunCol');
 
 // aInst (x,y,z,yaw), aInst2 (scale,r,g,b), aInst3 (sway)
