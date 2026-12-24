@@ -184,13 +184,13 @@ void main() {
   float sr = length(sd), foam = 0.0;
   if (uSplash.w > 0.0 && sr < 30.0) {
     float along = -dot(sd, fw), acr = abs(dot(sd, vec2(fw.y, -fw.x)));
-    float ring = (0.5 + 0.5 * sin(sr * 7.0 - uTime * 11.0)) * exp(-sr * 0.7);
-    float wake = smoothstep(0.45, 0.8, vnoise(vec2(acr * 2.5, along * 0.5 - uTime * 3.0))) * exp(-acr * 0.8 - max(along, 0.0) * 0.18) * step(-0.6, along);
+    float ring = smoothstep(0.55, 0.95, 0.5 + 0.5 * sin(sr * 6.0 - uTime * 9.0)) * exp(-sr * 0.42);
+    float wake = smoothstep(0.45, 0.8, vnoise(vec2(acr * 2.5, along * 0.5 - uTime * 3.0))) * exp(-acr * 0.6 - max(along, 0.0) * 0.1) * step(-0.6, along);
     // each hoof throws spray; the pony darkens the water under it
     float hooves = 0.0;
     for (int k = 0; k < 4; k++) { vec2 hp = fw * (k < 2 ? 0.6 : -0.6) + vec2(fw.y, -fw.x) * (k % 2 == 0 ? 0.22 : -0.22);
-      float hr = length(sd - hp); hooves += exp(-hr * hr * 10.0) * 1.3 + (0.5 + 0.5 * sin(hr * 18.0 - uTime * 14.0 + float(k) * 1.7)) * exp(-hr * 2.8) * 0.7; }
-    foam = clamp(ring * 0.25 + wake * 0.65 + hooves, 0.0, 1.0) * uSplash.w * (0.4 + 0.6 * r2) * 0.85;
+      float hr = length(sd - hp); hooves += exp(-hr * hr * 9.0) * 0.8 + (0.5 + 0.5 * sin(hr * 14.0 - uTime * 14.0 + float(k) * 1.7)) * exp(-hr * 2.2) * 0.6; }
+    foam = clamp(ring * 0.55 + wake + hooves, 0.0, 1.0) * uSplash.w * smoothstep(0.15, 0.6, r2 * 0.7 + vnoise(vPos.xz * 3.0 - uTime) * 0.5);
     c *= 1.0 - 0.6 * exp(-dot(sd, sd) * 0.7) * uSplash.w;
   }
   foam = max(foam, max(smoothstep(0.82, 0.95, r1 * 0.6 + r2 * 0.6) * min(1.0, vCol.a) * 0.35, clamp(vCol.a - 1.0, 0.0, 1.0) * (0.45 + 0.4 * r2)));

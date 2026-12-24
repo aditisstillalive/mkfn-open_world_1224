@@ -42,8 +42,8 @@ export function createRenderer(canvas, g) {
   R.sky = makeMesh(gl, new Float32Array([-1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0, 0, 0, 0]));
   R.scatter = Object.keys(si).map((k) => { const m = makeMesh(gl, sm[k]); setInstances(gl, m, si[k]); return m; });
   R.scatterCount = Object.values(si).reduce((n, a) => n + a.length / 12, 0);
-  // tree shadows: only within 340 m of the eye
-  R.treeShade = Object.keys(si).slice(0, 3).map((k) => ({ m: makeMesh(gl, sm[k]), all: si[k] }));
+  // tree shadows (the first five kinds): only within 340 m of the eye
+  R.treeShade = Object.keys(si).slice(0, 5).map((k) => ({ m: makeMesh(gl, sm[k]), all: si[k] }));
   R.tuft = makeMesh(gl, sm.tuft); R.stone = makeMesh(gl, sm.rock);
   R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.78, 0.68, 0.52], 5, 0.75).data());
   const upload = (fig) => ({ ...fig, parts: fig.parts.map((p) => ({ ...p, m: makeMesh(gl, p.mesh) })) });
@@ -82,22 +82,43 @@ function frustumPlanes(m) {
 /** Render one frame of game state `g` from camera `cam`; returns the viewProj for HUD projection. */
 /** Hedges, haystacks and oaks, not on worn ground: a mesh per village (or `only`), its pieces kept to reopen. */
 function buildHedges(R, g, only = -1) {
-  const T = g.terrain, { runs, stacks } = R.fields, worn = (x, z) => g.wear.at(x, z) > 30;
+  const T = g.terrain, { runs, stacks } = R.fields, worn = (x, z) => g.wear.at(x, z) > 30, hs = (a) => { const s = Math.sin(a) * 43758.5; return s - Math.floor(s); };
+  const SEC = [[-1, 0, -0.95, 0.3], [-0.55, 1, -0.5, 0.87], [0.55, 1, 0.5, 0.87], [1, 0, 0.95, 0.3]], GATE = [0.45, 0.34, 0.22], HC = [0.22, 0.34, 0.14];
   PLACES.filter((p) => p.kind === 'village').forEach((v, vi) => {
     if (only >= 0 && vi !== only) return;
     const b = new MeshBuilder(), kept = [];
     runs.forEach(([x0, z0, x1, z1], i) => {
-      const ox = (x0 + x1) / 2, oz = (z0 + z1) / 2, oy = T.heightAt(ox, oz);
-      if (Math.hypot(ox - v.x, oz - v.z) > 200) return;
-      if (i % 17 === 3 && !worn(ox, oz)) b.cyl(ox, oy - 0.5, oz, 0.45, 0.32, 4.5, 5, [0.38, 0.28, 0.19], 0, false).sphere(ox, oy + 5.6, oz, 3.6, [0.3, 0.44, 0.2], 6, 0.85);
-      const l = Math.hypot(x1 - x0, z1 - z0), n = Math.ceil(l / 8), ry = Math.atan2(x1 - x0, z1 - z0);
-      for (let k = 0; k < n; k++) {
-        const t = (k + 0.5) / n, x = x0 + (x1 - x0) * t, z = z0 + (z1 - z0) * t, h = 0.6 + Math.abs(Math.sin(x * 0.7 + z)) * 0.4;
-        if (T.waterDepthAt(x, z) > 0 || T.slopeAt(x, z) > 0.3 || worn(x, z)) continue;
-        b.box(x, T.heightAt(x, z) - 0.3, z, 0.9 + (k % 2) * 0.3, h + 0.3, l / n + 0.2, [0.27, 0.38 + (k % 3) * 0.03, 0.17], 0, ry); kept.push(x, z);
+      if (Math.hypot((x0 + x1) / 2 - v.x, (z0 + z1) / 2 - v.z) > 200) return;
+      const l = Math.hypot(x1 - x0, z1 - z0), n = 2 * Math.ceil(l / 9), ux = (x1 - x0) / l, uz = (z1 - z0) / l, r = hs(i), ry = Math.atan2(ux, uz);
+      // a gap in a third of the runs, a gate in a few, a tree standing in some
+      const gap = r < 0.35 ? 2 * Math.floor(n * (0.1 + hs(i + 0.5) * 0.3)) : -1, at = (t) => [x0 + (x1 - x0) * t, z0 + (z1 - z0) * t];
+      const on = [...Array(n)].map((_, k) => { const [x, z] = at((k + 0.5) / n);
+        return k >> 1 !== gap >> 1 && T.waterDepthAt(x, z) <= 0 && T.slopeAt(x, z) <= 0.3 && !worn(x, z) && kept.push(x, z) > 0; });
+      // joints on a wandering line, swelling into lumps and narrowing between; stretch ends capped
+      const sp = l / n, J = [...Array(n + 1)].map((_, k) => {
+        const w = (hs(i * 7 + k) - 0.5) * 0.6, [ax, az] = at(k / n), x = ax + uz * w, z = az - ux * w, e = k && !on[k - 1] || k < n && !on[k], f = k % 2 && !e ? 1 : 0.6;
+        return [x, T.heightAt(x, z) - 0.3, z, (1.5 + hs(x + z * 3) * 0.8) * f, (0.95 + hs(x * 3 + z) * 0.4) * f];
+      });
+      J.forEach((q, k) => q.push(((J[k + 1] || q)[3] - (J[k - 1] || q)[3]) / sp / 2));
+      const P = ([x, y, z, h, w], [sx, sy]) => [x + uz * w * sx, y + h * sy, z - ux * w * sx], N = (q, [, , nx, ny]) => [uz * nx - ux * q[5] * ny, ny, -ux * nx - uz * q[5] * ny];
+      const cap = (q, d) => { const nm = [ux * d, 0.6, uz * d], [a, c, e, f] = SEC.map((c) => P(q, c)); b.triN(a, c, e, nm, nm, nm, HC).triN(a, e, f, nm, nm, nm, HC); };
+      for (let k = 0; k < n; k++) if (on[k]) {
+        const A = J[k], B = J[k + 1];
+        for (let m = 0; m < 3; m++) {
+          const s0 = SEC[m], s1 = SEC[m + 1], c = HC.map((q) => q * (0.9 + hs(k + i) * 0.2));
+          b.triN(P(A, s0), P(B, s0), P(B, s1), N(A, s0), N(B, s0), N(B, s1), c).triN(P(A, s0), P(B, s1), P(A, s1), N(A, s0), N(B, s1), N(A, s1), c);
+        }
+        if (k && !on[k - 1]) cap(A, -1); if (k < n - 1 && !on[k + 1]) cap(B, 1);
       }
+      if (gap >= 0 && r < 0.07) {
+        const [gx, gz] = at((gap + 1) / n), y = T.heightAt(gx, gz);
+        for (const d of [-1.9, 1.9]) b.box(gx + ux * d, y - 0.3, gz + uz * d, 0.22, 1.8, 0.22, GATE);
+        for (const h of [0.45, 0.85, 1.25]) b.box(gx, y + h, gz, 0.07, 0.12, 3.7, GATE, 0, ry);
+      }
+      const k = n >> 1, [tx, ty, tz] = J[k], sc = 0.7 + (r - 0.88) * 6;
+      if (r > 0.88 && on[k] && on[k - 1]) b.cyl(tx, ty - 0.2, tz, 0.45 * sc, 0.3 * sc, 5 * sc, 5, [0.38, 0.28, 0.19], 0, false).sphere(tx, ty + 6.5 * sc, tz, 3 * sc, [0.3, 0.44, 0.2], 6, 0.6 + r);
     });
-    for (const [x, z] of stacks) if (Math.hypot(x - v.x, z - v.z) < 200 && !worn(x, z)) b.cyl(x, T.heightAt(x, z) - 0.2, z, 1.1, 1, 1.4, 6, [0.78, 0.66, 0.34], 0, false).cyl(x, T.heightAt(x, z) + 1.2, z, 1, 0, 1, 6, [0.72, 0.6, 0.3], 0, false);
+    for (const [x, z] of stacks) if (Math.hypot(x - v.x, z - v.z) < 200 && !worn(x, z)) b.cyl(x, T.heightAt(x, z) - 0.2, z, 1.1, 1, 1.4, 5, [0.78, 0.66, 0.34], 0, false).cyl(x, T.heightAt(x, z) + 1.2, z, 1, 0, 1, 5, [0.72, 0.6, 0.3], 0, false);
     if (R.hedges[vi]) dropMesh(R.gl, R.hedges[vi].m);
     R.hedges[vi] = { m: makeMesh(R.gl, b.data()), x: v.x, y: T.heightAt(v.x, v.z), z: v.z, kept };
   });
