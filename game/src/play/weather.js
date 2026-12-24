@@ -45,8 +45,8 @@ export function skyLighting(sky) {
   // after dusk the light turns to a cool evening moon, low in the west after the sun
   if (elev < 0.02) { const m = smooth(0.02, -0.25, elev); const moon = [sun[0] * 0.9, 0.24, 0.12], ml = Math.hypot(...moon);
     for (let k = 0; k < 3; k++) { sun[k] = moon[k] / ml; sunColor[k] = Math.max(sunColor[k], [0.27, 0.36, 0.6][k] * m); ambient[k] += [0.07, 0.11, 0.2][k] * m; } }
-  // a shot may open the exposure (sky.expose) without moving the sun
-  const ex = sky.expose || 1; for (let k = 0; k < 3; k++) { sunColor[k] *= ex; ambient[k] *= ex; }
+  // the eye opens up as the sun nears the hills, so the land stays bright through dusk (none at noon or by night)
+  const ex = 1 + 0.3 * smooth(0.5, 0.1, elev) * smooth(-0.1, 0.0, elev); for (let k = 0; k < 3; k++) { sunColor[k] *= ex; ambient[k] *= ex; }
   return { sun, sunColor, ambient, zenith, horizon, fogColor, fogDensity: 0.00042 * haze + rain * 0.0004, rain, cloud, night: 1 - day, dusk, elev };
 }
 

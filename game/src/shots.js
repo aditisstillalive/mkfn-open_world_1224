@@ -64,7 +64,7 @@ function replayJourney(g, legs, opts = {}) {
 // Each shot: sky, where the walker stands and faces, and the camera.
 const SHOTS = {
   // the look-out a finished cairn earns: the roads you made, threading the valley below
-  cover: { hour: 17.85, expose: 1.3, weather: 'fair', frontier: [{ route: [[1110, 1632], [1150, 1596], [1195, 1568], [1233.6, 1552.3]], passes: 1.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 }],
+  cover: { hour: 17.85, weather: 'fair', frontier: [{ route: [[1110, 1632], [1150, 1596], [1195, 1568], [1233.6, 1552.3]], passes: 1.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 }],
     at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.8, 1.4], ponyTurn: 4.3, pose: { armL: -1.7, armR: 0.4, look: 0.35 }, cam: { lookout: -3.5 }, turn: 1.6,
     walkOn: [8, 0.64, true], walkers: [['lamplighter', 0, -1, 0.6], ['carter', 5, 1, -0.7], ['pilgrim', 10, -1, 0.7], ['minstrel', 14, 1, -0.5]],
     cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe', 'oldthorn'], track: 'reach:lookout', msg: 'You walked these roads into being. Now they carry others.' },
@@ -130,7 +130,7 @@ export function setupShot(g, name, over = {}) {
     if (k === 'face' || k === 'pony') s[k] = v.split('/').map(Number); else s.cam[k] = +v;
   }
   replayJourney(g, [...JOURNEY, ...[s.frontier || []].flat()], s);
-  Object.assign(g.sky, { hour: s.hour, weather: s.weather, next: s.weather, blend: 1, timer: 1e9, expose: s.expose });
+  Object.assign(g.sky, { hour: s.hour, weather: s.weather, next: s.weather, blend: 1, timer: 1e9 });
   g.light = skyLighting(g.sky); g.rain = g.light.rain;
   const p = g.player, k = s.cam;
   let i0 = 0;
