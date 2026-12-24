@@ -1,5 +1,6 @@
 // Woods, boulders, gorse, reeds and near grass, instanced per region's data.
 import { MeshBuilder } from './meshBuilder.js';
+import { CELL } from '../world/terrain.js';
 import { makeRng, fbm } from '../core/noise.js';
 import { REGIONS, PLACES, FORDS } from '../data/places.js';
 import { groundColor } from './terrainMesh.js';
@@ -27,18 +28,25 @@ export function scatterMeshes() {
     const a = i * 2.4, r = 0.05 + (i % 3) * 0.05, c = Math.cos(a), sn = Math.sin(a), h = 0.75 + (i % 4) * 0.12, lean = 0.22 + (i % 2) * 0.12;
     tuft.tri([c * r - sn * 0.035, 0, sn * r + c * 0.035], [c * r + sn * 0.035, 0, sn * r - c * 0.035], [c * (r + lean), h, sn * (r + lean)], W);
   }
-  return Object.fromEntries(Object.entries({ pine, fir, oak, ash, birch, rock, gorse, reeds, tuft }).map(([k, b]) => [k, b.data()]));
+  // far grass: tussocks, flowers, grazing sheep
+  const clump = new MeshBuilder().cyl(0, 0, 0, 0.5, 0, 0.6, 3, [0.55, 0.66, 0.28], 0, false);
+  const flowers = new MeshBuilder().cyl(-0.5, 0, 0, 0.18, 0, 0.3, 3, [1, 1, 1], 0.12, false).cyl(0.5, 0, 0.4, 0.18, 0, 0.3, 3, [1, 1, 1], 0.12, false);
+  const sheep = new MeshBuilder().sphere(0, 0.75, 0, 0.62, [0.9, 0.88, 0.82], 4, 0.72).cyl(0, 0.25, 0.7, 0.14, 0.22, 0.45, 3, [0.2, 0.18, 0.17], 0, false);
+  return Object.fromEntries(Object.entries({ pine, fir, oak, ash, birch, rock, gorse, reeds, tuft, clump, flowers, sheep }).map(([k, b]) => [k, b.data()]));
 }
 
-/** Instances (x,y,z,yaw, scale,r,g,b, sway,0,0,0) per scatter kind; the first five are trees. */
+/** Instances (x,y,z,yaw, scale,r,g,b, sway,dy1,dy2,dy3) per scatter kind; the first five are trees. dyN: down to
+ *  the ground mesh at LOD N; sway in (0, 0.9) gives way to wear, 0.5 (far grass) shows past the near tufts. */
 export function scatterInstances(T, seed = 5) {
-  const rng = makeRng(seed), out = { pine: [], fir: [], oak: [], ash: [], birch: [], rock: [], gorse: [], reeds: [] };
+  const rng = makeRng(seed), r2 = makeRng(seed + 9), out = { pine: [], fir: [], oak: [], ash: [], birch: [], rock: [], gorse: [], reeds: [], clump: [], flowers: [], sheep: [] };
   const clear = (x, z) => PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > (p.kind === 'village' ? 85 : 26)) && FORDS.every((f) => Math.hypot(f.x - x, f.z - z) > 30);
   // each region's woods have their own cast
   const TINT = { commons: [1, 1, 0.95], fen: [1.05, 1.02, 0.75], downs: [1.08, 1.05, 0.85], bracken: [1.35, 0.92, 0.55], tarns: [0.78, 0.95, 1.05], fells: [0.9, 0.94, 0.9] };
-  const add = (kind, x, z, s, sway, sink = 0.2) => {
-    const v = 0.85 + rng() * 0.3, t = kind === 'rock' ? [1, 1, 1] : TINT[REGIONS[T.regionAt(x, z)].id];
-    out[kind].push(x, T.heightAt(x, z) - sink * s, z, rng() * 6.28, s, v * t[0], v * t[1], v * t[2], sway, 0, 0, 0);
+  const lodY = (x, z, st) => { const c = CELL * st, u = x / c, w = z / c, i = Math.floor(u), j = Math.floor(w), f = u - i, e = w - j, H = (a, b) => T.heightAt((i + a) * c, (j + b) * c);
+    return f + e < 1 ? H(0, 0) + (H(1, 0) - H(0, 0)) * f + (H(0, 1) - H(0, 0)) * e : H(1, 1) + (H(0, 1) - H(1, 1)) * (1 - f) + (H(1, 0) - H(1, 1)) * (1 - e); };
+  const add = (kind, x, z, s, sway, sink = 0.2, t = kind === 'rock' ? [1, 1, 1] : TINT[REGIONS[T.regionAt(x, z)].id]) => {
+    const g = sway > 0 && sway < 0.9 && kind !== 'gorse' ? r2 : rng, v = 0.85 + g() * 0.3, h = T.heightAt(x, z);
+    out[kind].push(x, h - sink * s, z, g() * 6.28, s, v * t[0], v * t[1], v * t[2], sway, lodY(x, z, 2) - h, lodY(x, z, 4) - h, lodY(x, z, 8) - h);
   };
   for (let n = 0; n < 60000; n++) {
     const x = 40 + rng() * 1968, z = 40 + rng() * 1968;
@@ -49,11 +57,18 @@ export function scatterInstances(T, seed = 5) {
     if (slope < 0.45 && h < 330 && wood > 0.7 - reg.trees * 0.25 && roll < 0.42) {
       const k = rng(), kind = ['tarns', 'fells', 'bracken'].includes(reg.id) ? (k < 0.45 ? 'pine' : k < 0.8 ? 'fir' : 'birch') : reg.id === 'fen' ? 'birch' : k < 0.5 ? 'oak' : k < 0.75 ? 'ash' : 'birch';
       // saplings among the grown, a few old giants
-      add(kind, x, z, rng() < 0.15 ? 0.45 + rng() * 0.25 : 0.75 + rng() * rng() * 0.9, 1);
+      add(kind, x, z, rng() < 0.15 ? 0.45 + rng() * 0.25 : 0.75 + rng() * rng() * 0.9, 1, 0.2 + slope);
       continue;
     }
     if ((slope > 0.35 || reg.rough > 0.3 || reg.id === 'downs') && roll < 0.035) { add('rock', x, z, 0.6 + rng() * 1.8, 0, 0.35); continue; }
     if (roll < 0.02 && h < 300) add('gorse', x, z, 0.8 + rng() * 0.6, 0.3, 0.1);
+    // open grass: tussocks in damp patches, flowers in drifts, now and then a flock
+    else if (slope < 0.7 && h < 260 && roll > 0.035) {
+      const patch = fbm(x / 45, z / 45, 2, 71), near = (kind, n, r, ...a) => { for (let k = 0; k < n; k++) { const u = x + (r2() - 0.5) * r, w = z + (r2() - 0.5) * r; if (!T.waterDepthAt(u, w) && !fieldAt(u, w)?.crop) add(kind, u, w, ...a); } };
+      if (roll < 0.035 + 0.09 * patch) near('clump', 3, 6, 0.8 + r2() * 0.7, 0.5, 0.1);
+      else if (roll > 0.97 && patch > 0.55) near('flowers', 4, 8, 1 + r2(), 0.5, 0, FLOWERS[Math.floor(r2() * 4)]);
+      else if (roll > 0.994 && reg.id !== 'fen') near('sheep', 4 + r2() * 4, 22, 1, 0.05, 0, [1, 1, 1]);
+    }
   }
   return Object.fromEntries(Object.entries(out).map(([k, v]) => [k, new Float32Array(v)]));
 }

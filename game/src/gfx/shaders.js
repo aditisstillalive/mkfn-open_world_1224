@@ -66,6 +66,12 @@ void main() {
   vec2 uv = vPos.xz / 2048.0;
   float n1 = vnoise(vPos.xz * 0.35), n2 = vnoise(vPos.xz * 0.05);
   vec3 base = vCol.rgb * (0.88 + 0.2 * n2 + 0.08 * n1);
+  // open grass: dry patches, lush clumps, sheep tracks along a slope's contours
+  float gm = (1.0 - vCol.a) * smoothstep(0.08, 0.16, vCol.g - vCol.b) * step(float(vVil), -0.5), fw = fwidth(vPos.y / 5.0);
+  base = mix(base, base * vec3(1.3, 1.12, 0.62), gm * 0.55 * smoothstep(0.5, 0.75, vnoise(vPos.xz * 0.021) * 0.75 + n1 * 0.25));
+  base *= 1.0 - gm * 0.16 * smoothstep(0.55, 0.85, vnoise(vPos.xz * 0.11)) * (1.0 - smoothstep(0.3, 1.5, fwidth(vPos.x)));
+  gm *= (1.0 - smoothstep(0.0, 0.04 + fw, abs(fract(vPos.y / 5.0 + vnoise(vPos.xz * 0.013) * 1.5) - 0.5))) * smoothstep(0.002, 0.015, 1.0 - normalize(vNor).y) * smoothstep(0.5, 0.7, vnoise(vPos.xz * 0.009 + 7.0));
+  base = mix(base, vec3(0.66, 0.58, 0.38), gm * 0.6 * (1.0 - smoothstep(0.08, 0.4, fw)));
   // strip fields: crop from the grid, rows along each strip
   if (vVil >= 0) {
     int n = vVil; vec2 d = vPos.xz - uVil[n].xy; float r = length(d);
@@ -108,6 +114,10 @@ void main() {
   c += pool(vPos, c * vec3(1.6, 1.05, 0.5), 1.0);
   float wisp = vnoise(vPos.xz * 0.012 + uTime * 0.006) * 0.6 + vnoise(vPos.xz * 0.05) * 0.4;
   ${fogged('max(unseen(vPos.xz) * (0.62 + 0.3 * wisp), 0.92 * mistAlong(vPos))')}
+  // aerial perspective: near ridges darker, browner; far ones paler, bluer; haze pooled low; faces to a low sun warm
+  float d = length(vPos - uCam), a = smoothstep(350.0, 900.0, d) * (1.0 - uNight), sl = dot(normalize(vNor), uSun);
+  o.rgb *= mix(vec3(1), mix(vec3(0.8, 0.77, 0.68), vec3(1.04, 1.07, 1.2), smoothstep(900.0, 1800.0, d)), a) * (1.0 - a * 0.3 * smoothstep(0.1, -0.5, sl));
+  o.rgb = mix(o.rgb, uFogCol, a * 0.4 * (1.0 - smoothstep(20.0, 200.0, vPos.y))) + a * uSunCol * vec3(0.3, 0.18, 0.09) * smoothstep(-0.1, 0.5, sl) * (1.0 - smoothstep(0.15, 0.45, uSun.y));
 }`;
 
 // uDrop > 0 casts a vertex along the sun onto the ground
@@ -131,16 +141,20 @@ const SCATTER_VS = `${VS}${DROP}
 void main() {
   float c = cos(aInst.w), s = sin(aInst.w);
   vec3 p = aPos * aInst2.x;
+  // wear clears grass and gorse; far grass shows past the near tufts; on the coarser ground drawn far off, trees deeper
+  float dc = length(aInst.xz - uCam.xz) + 60.0;
+  if (aInst3.x > 0.0 && aInst3.x < 0.9) p *= (1.0 - smoothstep(0.1, 0.45, texture(uWear, aInst.xz / 2048.0).r)) * (abs(aInst3.x - 0.5) < 0.01 ? smoothstep(100.0, 130.0, dc) : 1.0);
   float sway = aInst3.x * aPos.y * 0.02 * sin(uTime * 1.3 + aInst.x * 0.1 + aInst.z * 0.13);
   p = vec3(c * p.x + s * p.z + sway, p.y, -s * p.x + c * p.z);
-  vec3 wp = drop(p + aInst.xyz);
+  vec3 wp = drop(p + aInst.xyz + vec3(0, (dc > 1000.0 ? aInst3.w : dc > 520.0 ? aInst3.z : dc > 230.0 ? aInst3.y : 0.0) - step(0.9, aInst3.x) * clamp((dc - 500.0) * 0.008, 0.0, 5.0) * aInst2.x, 0));
   vPos = wp; vNor = vec3(c * aNor.x + s * aNor.z, aNor.y, -s * aNor.x + c * aNor.z);
   vCol = vec4(aCol.rgb * aInst2.yzw, aCol.a);
   gl_Position = uViewProj * vec4(wp, 1.0);
 }`;
 
-// trees rise out of the mist bank as the land does
-const SCATTER_FS = litFS('\nuniform float uShadow;', 'max(unseen(vPos.xz) * 0.7 * (1.0 - 0.75 * smoothstep(1.0, 12.0, vPos.y - texture(uHeight, vPos.xz / 2048.0).r)), 0.92 * mistAlong(vPos))').replace('void main() {', SHADE);
+// near trees rise out of the mist bank as the land does; far ones keep to their ground's
+const SCATTER_FS = litFS('\nuniform float uShadow;', 'max(unseen(vPos.xz) * mix(0.7 - 0.52 * smoothstep(1.0, 12.0, vPos.y - gy), 0.9, far), 0.92 * mistAlong(mix(vPos, vec3(vPos.x, gy, vPos.z), far)))').replace('void main() {', SHADE)
+  .replace('c = mix(c, mistColor()', 'float gy = texture(uHeight, vPos.xz / 2048.0).r, d = length(vPos - uCam), far = smoothstep(150.0, 400.0, d);\n  c = mix(c, mistColor(), 0.45 * smoothstep(650.0, 1200.0, d) * (1.0 - uNight));\n  c = mix(c, mistColor()');
 
 // grass near the walker; wear flattens it
 const GRASS_VS = `${COMMON}
