@@ -300,7 +300,8 @@ export function drawFrame(R, g, cam, w, h) {
     for (let i = 0; i < 10; i++) {
       const ph = (g.time * 1.4 + i / 10) % 1, side = (((i * 7) % 10) / 10 - 0.5) * (1 + ph * 1.6);
       const [x, z] = at((i % 2 ? 0.7 : -0.6) + ph * 3, side), y = y0 + 0.2 + ph * 1.1;
-      setUniforms(gl, mu, { uFade: 0.55 + 0.42 * ph }); draw(R.dust, mat4.trs(x, y, z, i, 0, (0.22 + ph * 0.55) * (1 - ph * 0.4)), y);
+      const r = (0.14 + ph * 0.38) * (1 - ph * 0.35);
+      setUniforms(gl, mu, { uFade: 0.72 + 0.27 * ph, uPuff: [x, y, z, r] }); draw(R.dust, mat4.trs(x, y, z, i, 0, r), y);
     }
     setUniforms(gl, mu, { uFade: 0 }); gl.depthMask(true); gl.disable(gl.BLEND);
   }

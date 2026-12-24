@@ -137,8 +137,10 @@ void main() { vec4 wp = uModel * vec4(aPos, 1.0); wp.xyz = drop(wp.xyz); vPos = 
 const POOLS = '  c += pool(vPos, vCol.rgb * vec3(0.42, 0.29, 0.14), 0.8);\n';
 // uShadow > 0 draws the model as its cast shadow
 const SHADE = 'void main() {\n  if (uShadow > 0.0) { o = vec4(0.06, 0.09, 0.2, uShadow * (1.0 - smoothstep(250.0, 800.0, length(vPos - uCam)))); return; }';
-const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow, uRim, uFade;',
-  'max(unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * 0.6, 0.92 * mistAlong(vPos)) * (1.0 - uMistOff)', '1.0 - uFade')
+// a dust puff (uFade > 0): flat pale colour, alpha falling smoothly to nothing at its rim, measured from its centre uPuff (xyz, radius)
+const MODEL_FS = litFS('\nuniform float uBaseY, uMistOff, uShadow, uRim, uFade; uniform vec4 uPuff;',
+  'max(unseen(vPos.xz) * (1.0 - smoothstep(2.0, 16.0, vPos.y - uBaseY)) * 0.6, 0.92 * mistAlong(vPos)) * (1.0 - uMistOff)', 'uFade > 0.0 ? (1.0 - uFade) * pow(1.0 - smoothstep(0.0, 1.0, length(cross(vPos - uCam, normalize(uPuff.xyz - uCam))) / uPuff.w), 2.0) : 1.0')
+  .replace('  c = mix(c, mistColor()', '  if (uFade > 0.0) c = vCol.rgb * (uAmb + uSunCol * 0.7);\n  c = mix(c, mistColor()')
   .replace('void main() {', SHADE).replace('  c += uSunCol', POOLS + '  c += uSunCol');
 
 // aInst (x,y,z,yaw), aInst2 (scale,r,g,b), aInst3 (sway)
