@@ -61,26 +61,33 @@ export class MeshBuilder {
     }
     return this;
   }
-  /** Profile [[radius, y], …] turned about y; sx/sz oval, folds/fold ripple. */
-  lathe(x, y, z, prof, seg, col, { sx = 1, sz = 1, folds = 0, fold = 0 } = {}) {
-    const m = prof.length - 1;
+  /** Profile [[radius, y], …] turned about y; sx/sz oval, folds/fold ripple (strongest at the top ring, or the first with base), hem waves the first ring, cap:false leaves ends open, arc [a0, a1] turns only part way. */
+  lathe(x, y, z, prof, seg, col, { sx = 1, sz = 1, folds = 0, fold = 0, base = false, hem = 0, cap = true, arc = [0, TAU] } = {}) {
+    const m = prof.length - 1, w = (k) => fold * (base ? 1 - k / m : k / m), A = (i) => arc[0] + (i / seg) * (arc[1] - arc[0]);
     const ring = (k, i) => {
-      const a = (i / seg) * TAU, r = prof[k][0] * (1 + fold * Math.sin(a * folds) * (k / m));
-      return [x + Math.cos(a) * r * sx, y + prof[k][1], z + Math.sin(a) * r * sz];
+      const a = A(i), r = prof[k][0] * (1 + w(k) * Math.sin(a * folds));
+      return [x + Math.cos(a) * r * sx, y + prof[k][1] + (k ? 0 : hem * Math.cos(a * folds)), z + Math.sin(a) * r * sz];
     };
+    // smooth normals, turned by the folds' slope so pleats shade
     const nrm = (k, i) => {
-      const a = (i / seg) * TAU, k0 = Math.max(0, k - 1), k1 = Math.min(m, k + 1);
+      const a = A(i), k0 = Math.max(0, k - 1), k1 = Math.min(m, k + 1), f = w(k), q = f * folds * Math.cos(a * folds) / (1 + f * Math.sin(a * folds));
       const dr = prof[k1][0] - prof[k0][0], dy = prof[k1][1] - prof[k0][1] || 1e-3, l = Math.hypot(dr, dy);
-      return [Math.cos(a) * dy / l / sx, -dr / l, Math.sin(a) * dy / l / sz];
+      return [(Math.cos(a) + q * Math.sin(a)) * dy / l / sx, -dr / l, (Math.sin(a) - q * Math.cos(a)) * dy / l / sz];
     };
     for (let k = 0; k < m; k++) for (let i = 0; i < seg; i++) {
       const q = [[k, i], [k, i + 1], [k + 1, i + 1], [k + 1, i]], p = q.map((c) => ring(...c)), n = q.map((c) => nrm(...c));
       this.triN(p[0], p[2], p[1], n[0], n[2], n[1], col).triN(p[0], p[3], p[2], n[0], n[3], n[2], col);
     }
     const top = prof[m], bot = prof[0];
-    if (top[0] > 0) this.cyl(x, y + top[1], z, top[0] * sx * 0.999, 0, 0.001, seg, col, 0, false);
-    if (bot[0] > 0) for (let i = 0; i < seg; i++) this.tri([x, y + bot[1], z], ring(0, i + 1), ring(0, i), col);
+    if (cap && top[0] > 0) this.cyl(x, y + top[1], z, top[0] * sx * 0.999, 0, 0.001, seg, col, 0, false);
+    if (cap && bot[0] > 0) for (let i = 0; i < seg; i++) this.tri([x, y + bot[1], z], ring(0, i + 1), ring(0, i), col);
     return this;
+  }
+  /** A lathe whose axis runs a→b (in the current frame); profile [r, t, e]: height t of the length plus e metres. */
+  tube(a, b, prof, seg, col, o) {
+    const f = this.frame, A = this._xf(...a), d = sub(this._xf(...b), A), L = Math.hypot(...d);
+    this.at(...A, Math.atan2(d[0], d[2]), 1, Math.acos(d[1] / L)).lathe(0, 0, 0, prof.map(([r, t, e = 0]) => [r * f.s, t * L + e * f.s]), seg, col, o);
+    this.frame = f; return this;
   }
   /** A tapered limb from a (r1) to b (r2), ball-ended. */
   limb(a, b, r1, r2, col, seg = 7) {
