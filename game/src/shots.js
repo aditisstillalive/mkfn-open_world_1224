@@ -65,7 +65,7 @@ function replayJourney(g, legs, opts = {}) {
 const SHOTS = {
   // the look-out a finished cairn earns: the roads you made, threading the valley below
   cover: { hour: 17.85, weather: 'fair', frontier: [{ route: [[1110, 1632], [1150, 1596], [1195, 1568], [1233.6, 1552.3]], passes: 1.6 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 0.6 }],
-    at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.8, 1.4], ponyTurn: 4.3, pose: { armL: -1.7, armR: 0.4, look: 0.35 }, cam: { lookout: -3.5 }, turn: 1.6,
+    at: [1233.6, 1552.3], face: 'wendlow', pony: [-3.8, 1.4], ponyTurn: 4.3, cam: { lookout: true },
     walkOn: [8, 0.64, true], walkers: [['lamplighter', 0, -1, 0.6], ['carter', 5, 1, -0.7], ['pilgrim', 10, -1, 0.7], ['minstrel', 14, 1, -0.5]],
     cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe', 'oldthorn'], track: 'reach:lookout', msg: 'You walked these roads into being. Now they carry others.' },
   // the road you made into lit Wendlow and on to the arch, with a fresh trail of your own leaving it for the grass
@@ -143,7 +143,7 @@ export function setupShot(g, name, over = {}) {
   if (s.face) { const [fx, fz] = pt(s.face); p.heading = Math.atan2(fx - p.x, fz - p.z); }
   p.y = g.bridgeAt(p.x, p.z)?.deck ?? g.terrain.heightAt(p.x, p.z);
   const ph = p.heading; p.heading += s.turn || 0;
-  p.mounted = !!s.mounted; p.speed = s.pose ? 1.2 : s.mounted ? 7 : 2.2; p.stride = 1.3; p.ground = 'road'; p.pose = s.pose;
+  p.mounted = !!s.mounted; p.speed = k.lookout ? 0 : s.mounted ? 7 : 2.2; p.stride = 1.3; p.ground = 'road';
   const c = Math.cos(ph), sn = Math.sin(ph), q = p.pony, [ox, oz] = s.pony || [0, 0];
   q.x = p.x + ox * c + oz * sn; q.z = p.z - ox * sn + oz * c;
   Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: ph + (s.ponyTurn || 0), speed: s.mounted ? 7 : 0, stride: 1.3 });
@@ -152,7 +152,7 @@ export function setupShot(g, name, over = {}) {
   g.tracked = s.track || null;
   if (s.msg) say(g, s.msg);
   // the game's own look-out camera, or behind the walker
-  if (k.lookout) { const [eye, look] = lookoutPose(g.terrain, p.x, p.z, k.lookout, k.back, k.up); return { eye, look, fov: 1.05, map: false }; }
+  if (k.lookout) { g.lookout = { t: 0 }; const [eye, look] = lookoutPose(g.terrain, p.x, p.z, 0); return { eye, look, fov: 1.05, map: false }; }
   const eye = [p.x - sn * k.back + c * k.side, p.y + k.up, p.z - c * k.back - sn * k.side];
   eye[1] = Math.max(eye[1], g.terrain.heightAt(eye[0], eye[2]) + 1.5);
   // the eye looks `ahead` metres past the walker (30 by default; nearer swings a side view round onto them)

@@ -28,10 +28,10 @@ export function stepCamera(cam, p, input, T, dt) {
 export function poseCamera(cam, eye, look, fov = 1.0) { cam.eye = eye; cam.look = look; cam.fov = fov; cam.yaw = Math.atan2(eye[0] - look[0], eye[2] - look[2]); }
 
 /** The look-out after a cairn is finished: from behind and beside the builder at (x, z), out over the nearest
- *  village and the roads below, drifting slowly; t is seconds into the moment. Returns [eye, look]. */
+ *  village and the roads below, panning slowly across; t is seconds into the moment. Returns [eye, look]. */
 export function lookoutPose(T, x, z, t = 0, back = 3.8, up = 3.2) {
   const d = (q) => Math.hypot(q.x - x, q.z - z), v = PLACES.filter((q) => q.kind === 'village' && d(q) > 60).sort((a, b) => d(a) - d(b))[0];
-  const yaw = Math.atan2(v.x - x, v.z - z) + Math.sin(t * 0.45) * 0.35, s = Math.sin(yaw), c = Math.cos(yaw), y = T.heightAt(x, z);
+  const yaw = Math.atan2(v.x - x, v.z - z) - Math.cos(t * 0.45) * 0.35, s = Math.sin(yaw), c = Math.cos(yaw), y = T.heightAt(x, z);
   const ex = x - s * back + c * 1.5, ez = z - c * back - s * 1.5;
   // aim at the village, a little below its ground so the land fills the frame
   const r = d(v);

@@ -42,6 +42,8 @@ export function createRenderer(canvas, g) {
   R.sky = makeMesh(gl, new Float32Array([-1, -1, 0, 0, 0, 0, 0, 0, 0, 0, 3, -1, 0, 0, 0, 0, 0, 0, 0, 0, -1, 3, 0, 0, 0, 0, 0, 0, 0, 0]));
   R.scatter = Object.keys(si).map((k) => { const m = makeMesh(gl, sm[k]); setInstances(gl, m, si[k]); return m; });
   R.scatterCount = Object.values(si).reduce((n, a) => n + a.length / 12, 0);
+  // the woods' shadows: pine, oak and birch, only those within 340 m of the eye
+  R.treeShade = Object.keys(si).slice(0, 3).map((k) => ({ m: makeMesh(gl, sm[k]), all: si[k] }));
   R.tuft = makeMesh(gl, sm.tuft); R.stone = makeMesh(gl, sm.rock);
   R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.78, 0.68, 0.52], 5, 0.75).data());
   const upload = (fig) => ({ ...fig, parts: fig.parts.map((p) => ({ ...p, m: makeMesh(gl, p.mesh) })) });
@@ -113,6 +115,8 @@ function hedgesFollowWear(R, g) {
 }
 
 const CAIRN_TURN = 0.05;
+// the look-out's pointing pose: the left arm raised to the side, so the body turns this far right of the mark
+const POINT = { armL: -1.7, armR: 0.4, look: 0.35 }, POINT_TURN = 1.82;
 
 export function drawFrame(R, g, cam, w, h) {
   const { gl, P } = R, L = g.light, T = g.terrain, links = Object.values(g.S.links);
@@ -185,7 +189,7 @@ export function drawFrame(R, g, cam, w, h) {
   // the task in hand stands clear of the mist under a turning gold marker
   const task = currentTask(g.tasks, g);
   for (const pl of PLACES) {
-    const ground = T.heightAt(pl.x, pl.z), pm = placeModel(R, g, pl), aim = task && Math.hypot(task.x - pl.x, task.z - pl.z) < 30;
+    const ground = T.heightAt(pl.x, pl.z), pm = placeModel(R, g, pl), aim = task && task.kind !== 'curio' && Math.hypot(task.x - pl.x, task.z - pl.z) < 30;
     const sc = LANDMARK_SCALE[pl.kind] || 1, mist = g.S.visited[pl.id] ? 0 : 0.75, village = pl.kind === 'village';
     if (inFrustum(pl.x, ground + 10 * sc, pl.z, 60 * sc)) { const M = mat4.trs(pl.x, ground, pl.z, 0, 0, sc); draw(pm.m, M, ground, aim ? 1 : mist); land.push(pm.m, M); }
     if (aim) { const d = Math.hypot(pl.x - cam.eye[0], pl.z - cam.eye[2]); draw(R.marker, mat4.trs(pl.x, ground + pm.h * sc + 4 + d * 0.02, pl.z, g.time, 0, Math.max(0.8, d / 260)), -1e4, 1); }
@@ -250,13 +254,17 @@ export function drawFrame(R, g, cam, w, h) {
     }
   }
   if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, armL: -0.5, armR: -0.5 });
-  // at a look-out the walker points over the land (a shot may pose them otherwise)
-  else figure(R.hero, p.x, p.y, p.z, p.heading, p.stride * 2.3, Math.min(1, p.speed / 3.5) * (p.gait === 'run' ? 1.3 : 1), p.pose || (g.lookout && { armR: -1.25 }));
+  else if (g.lookout) {
+    // at a look-out the walker points over the land: at the task when it is in view, else where the eye looks
+    const view = Math.atan2(cam.look[0] - cam.eye[0], cam.look[2] - cam.eye[2]), to = task ? Math.atan2(task.x - p.x, task.z - p.z) : view;
+    const mark = Math.abs(Math.atan2(Math.sin(to - view), Math.cos(to - view))) < 0.6 ? to : view;
+    figure(R.hero, p.x, p.y, p.z, mark + POINT_TURN, 0, 0, POINT);
+  } else figure(R.hero, p.x, p.y, p.z, p.heading, p.stride * 2.3, Math.min(1, p.speed / 3.5) * (p.gait === 'run' ? 1.3 : 1));
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
   // shadows: the stencil keeps overlapping parts from darkening twice
   const shade = 0.42 * Math.min(1, Math.max(...L.sunColor)) * (1 - L.night);
   // a low sun throws the land's shadows long
-  const lands = L.elev > 0 ? 0.3 * Math.min(1, L.elev * 30) : 0;
+  const lands = 0.3 * Math.min(1, Math.max(0, (L.elev + 0.06) * 12));
   if (lands > 0.03) {
     gl.depthMask(false); gl.enable(gl.STENCIL_TEST); gl.clear(gl.STENCIL_BUFFER_BIT);
     gl.stencilFunc(gl.EQUAL, 0, 0xff); gl.stencilOp(gl.KEEP, gl.KEEP, gl.INCR);
@@ -265,7 +273,13 @@ export function drawFrame(R, g, cam, w, h) {
     setUniforms(gl, mu, { uShadow: lands, uDrop: 1 });
     for (let i = 0; i < land.length; i += 2) { setUniforms(gl, mu, { uModel: land[i + 1] }); drawMesh(gl, land[i]); }
     setUniforms(gl, common(P.scatter, { uShadow: lands * 0.9, uDrop: 1 }), {});
-    for (const m of R.scatter.slice(0, 3)) drawMesh(gl, m);
+    if (!R.shadeAt || Math.hypot(cam.eye[0] - R.shadeAt[0], cam.eye[2] - R.shadeAt[1]) > 40) {
+      R.shadeAt = [cam.eye[0], cam.eye[2]];
+      for (const t of R.treeShade) { const a = t.all, out = [];
+        for (let i = 0; i < a.length; i += 12) if (Math.hypot(a[i] - cam.eye[0], a[i + 2] - cam.eye[2]) < 340) for (let j = i; j < i + 12; j++) out.push(a[j]);
+        setInstances(gl, t.m, new Float32Array(out)); }
+    }
+    for (const t of R.treeShade) drawMesh(gl, t.m);
     setUniforms(gl, common(P.scatter, { uShadow: 0, uDrop: 0 }), {});
     gl.useProgram(P.model.p);
     setUniforms(gl, mu, { uShadow: Math.max(shade, lands), uDrop: 0 });

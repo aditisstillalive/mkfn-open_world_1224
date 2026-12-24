@@ -89,7 +89,8 @@ test('a cairn takes five stones and lifts the mist around it', () => {
   assert.ok(g.fog.at(p.x + 140, p.z) > 0.9);
   // the fifth stone earns a look-out: a camera above the hill, looking down toward the nearest other village
   assert.ok(g.lookout);
-  const [eye, look] = lookoutPose(g.terrain, g.player.x, g.player.z, 0);
+  // (midway through its slow pan, the look-out faces the village square on)
+  const [eye, look] = lookoutPose(g.terrain, g.player.x, g.player.z, Math.PI / 0.9);
   assert.ok(eye[1] > g.terrain.heightAt(eye[0], eye[2]) + 1 && look[1] < eye[1]);
   const w = placeById('wendlow'), toW = Math.atan2(w.x - eye[0], w.z - eye[2]), toLook = Math.atan2(look[0] - eye[0], look[2] - eye[2]);
   assert.ok(Math.abs(Math.atan2(Math.sin(toW - toLook), Math.cos(toW - toLook))) < 0.3);
