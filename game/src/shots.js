@@ -74,7 +74,7 @@ const SHOTS = {
     walkers: [['carter', 16, 1, -1.8], ['pedlar', 30, 1, 1.3], ['pilgrim', 50, -1, 0.6]],
     cairns: ['kettle', 'wendlow', 'millrise', 'oldthorn', 'heronpost', 'reedmere', 'chalkcombe'], track: 'reach:hollowarch' },
   ford: { hour: 16.4, weather: 'fair', frontier: { route: [[1000, 1112], [1060, 1098], [1120, 1074], [1162, 1056], [1166, 1000], [1210, 940], [1330, 822]], passes: 3 },
-    at: [1162.5, 1052], face: [1331, 821], mounted: true, cam: { play: [-0.35, 0.12, -3] },
+    at: [1162.5, 1052], face: [1331, 821], mounted: true, cam: { play: [-0.27, 0.12, -3] },
     cairns: ['kettle', 'wendlow', 'twinfirs', 'millrise'], track: 'cairn:tarnby' },
   night: { hour: 21.6, weather: 'clear', onLeg: [0, 0.075, true], pony: [2.5, 2.5], cam: { play: [-0.1, 0.1, -1.5] },
     walkers: [['pilgrim', 10, 1, -1.4], ['lamplighter', 18, -1, 1.6], ['minstrel', 26, 1, 0.4], ['pilgrim', 34, -1, -1], ['pedlar', 22, 1, 3.2], ['herbwife', 30, -1, -3], ['messenger', 14, 1, 2.6], ['shepherd', 38, 1, 2.4]],

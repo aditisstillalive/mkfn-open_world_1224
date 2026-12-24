@@ -10,23 +10,29 @@ export function scatterMeshes() {
   for (let i = 0; i < 4; i++) pine.cyl(0, 2 + i * 2.6, 0, 3.4 - i * 0.75, 0.2, 4 - i * 0.5, 8, [0.2 + i * 0.02, 0.34 + i * 0.02, 0.22]);
   const oak = new MeshBuilder().cyl(0, -0.5, 0, 0.6, 0.4, 4.5, 7, [0.38, 0.28, 0.19])
     .sphere(0, 7, 0, 4.2, [0.3, 0.45, 0.2], 9, 0.85).sphere(2.2, 6, 1, 2.8, [0.33, 0.48, 0.22], 7, 0.85).sphere(-2, 6.4, -1.2, 3, [0.28, 0.42, 0.19], 7, 0.85);
+  // a tall narrow fir, and an ash: tall trunk, a high loose crown
+  const fir = new MeshBuilder().cyl(0, -0.5, 0, 0.3, 0.15, 4, 5, [0.33, 0.24, 0.16], 0, false);
+  for (let i = 0; i < 5; i++) fir.cyl(0, 2.2 + i * 2.3, 0, 2 - i * 0.32, 0, 3.4 - i * 0.3, 7, [0.17 + i * 0.02, 0.3 + i * 0.02, 0.2]);
+  const ash = new MeshBuilder().cyl(0, -0.5, 0, 0.45, 0.25, 8, 6, [0.42, 0.36, 0.28], 0, false)
+    .sphere(0, 9.5, 0, 2.8, [0.36, 0.5, 0.24], 7, 1.2).sphere(1.6, 7.4, 0.6, 2, [0.33, 0.47, 0.22], 7).sphere(-1.4, 8, -0.8, 2.1, [0.38, 0.52, 0.25], 7);
   const birch = new MeshBuilder().cyl(0, -0.5, 0, 0.25, 0.15, 8, 6, [0.88, 0.86, 0.8]).sphere(0, 8, 0, 2.2, [0.5, 0.62, 0.28], 7, 1.6);
   const rock = new MeshBuilder().sphere(0, 0, 0, 1.2, [0.56, 0.55, 0.52], 6, 0.65).sphere(0.8, 0.1, 0.4, 0.7, [0.5, 0.5, 0.48], 5, 0.7);
   const gorse = new MeshBuilder().sphere(0, 0.3, 0, 1.1, [0.32, 0.4, 0.2], 6, 0.7).sphere(0.6, 0.6, 0.3, 0.4, [0.9, 0.78, 0.2], 4, 0.8).sphere(-0.5, 0.7, -0.2, 0.35, [0.9, 0.8, 0.25], 4, 0.8);
   const reeds = new MeshBuilder();
-  for (let i = 0; i < 7; i++) { const a = i * 0.9, r = 0.3 + (i % 3) * 0.25; reeds.at(Math.cos(a) * r, 0, Math.sin(a) * r, a, 1, 0.12 * (i % 2 ? 1 : -1)).box(0, 0, 0, 0.06, 1.8 + (i % 3) * 0.4, 0.06, [0.55, 0.52, 0.3]).box(0, 1.9, 0, 0.12, 0.35, 0.12, [0.4, 0.28, 0.16]).at(); }
+  for (let i = 0; i < 5; i++) { const a = i * 1.26, r = 0.3 + (i % 3) * 0.25; reeds.at(Math.cos(a) * r, 0, Math.sin(a) * r, a, 1, 0.12 * (i % 2 ? 1 : -1)).cyl(0, 0, 0, 0.04, 0.03, 1.8 + (i % 3) * 0.4, 3, [0.55, 0.52, 0.3], 0, false);
+    if (i % 2 < 1) reeds.cyl(0, 1.9, 0, 0.07, 0.05, 0.35, 3, [0.4, 0.28, 0.16], 0, false); reeds.at(); }
   const tuft = new MeshBuilder(), W = [1, 1, 1];
   // thin blades leaning out from a root
   for (let i = 0; i < 5; i++) {
     const a = i * 2.4, r = 0.05 + (i % 3) * 0.05, c = Math.cos(a), sn = Math.sin(a), h = 0.75 + (i % 4) * 0.12, lean = 0.22 + (i % 2) * 0.12;
     tuft.tri([c * r - sn * 0.035, 0, sn * r + c * 0.035], [c * r + sn * 0.035, 0, sn * r - c * 0.035], [c * (r + lean), h, sn * (r + lean)], W);
   }
-  return Object.fromEntries(Object.entries({ pine, oak, birch, rock, gorse, reeds, tuft }).map(([k, b]) => [k, b.data()]));
+  return Object.fromEntries(Object.entries({ pine, fir, oak, ash, birch, rock, gorse, reeds, tuft }).map(([k, b]) => [k, b.data()]));
 }
 
-/** Instances (x,y,z,yaw, scale,r,g,b, sway,0,0,0) per scatter kind. */
+/** Instances (x,y,z,yaw, scale,r,g,b, sway,0,0,0) per scatter kind; the first five are trees. */
 export function scatterInstances(T, seed = 5) {
-  const rng = makeRng(seed), out = { pine: [], oak: [], birch: [], rock: [], gorse: [], reeds: [] };
+  const rng = makeRng(seed), out = { pine: [], fir: [], oak: [], ash: [], birch: [], rock: [], gorse: [], reeds: [] };
   const clear = (x, z) => PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > (p.kind === 'village' ? 85 : 26)) && FORDS.every((f) => Math.hypot(f.x - x, f.z - z) > 30);
   // each region's woods have their own cast
   const TINT = { commons: [1, 1, 0.95], fen: [1.05, 1.02, 0.75], downs: [1.08, 1.05, 0.85], bracken: [1.35, 0.92, 0.55], tarns: [0.78, 0.95, 1.05], fells: [0.9, 0.94, 0.9] };
@@ -41,8 +47,9 @@ export function scatterInstances(T, seed = 5) {
     const wood = fbm(x / 220, z / 220, 3, 61), roll = rng();
     if (T.bogAt(x, z) > 0.35) { if (roll < 0.09) add('reeds', x, z, 1 + rng() * 0.5, 1, 0); continue; }
     if (slope < 0.45 && h < 330 && wood > 0.7 - reg.trees * 0.25 && roll < 0.42) {
-      const kind = ['tarns', 'fells', 'bracken'].includes(reg.id) ? (rng() < 0.8 ? 'pine' : 'birch') : reg.id === 'fen' ? 'birch' : rng() < 0.75 ? 'oak' : 'birch';
-      add(kind, x, z, 0.8 + rng() * 0.7, 1);
+      const k = rng(), kind = ['tarns', 'fells', 'bracken'].includes(reg.id) ? (k < 0.45 ? 'pine' : k < 0.8 ? 'fir' : 'birch') : reg.id === 'fen' ? 'birch' : k < 0.5 ? 'oak' : k < 0.75 ? 'ash' : 'birch';
+      // saplings among the grown, a few old giants
+      add(kind, x, z, rng() < 0.15 ? 0.45 + rng() * 0.25 : 0.75 + rng() * rng() * 0.9, 1);
       continue;
     }
     if ((slope > 0.35 || reg.rough > 0.3 || reg.id === 'downs') && roll < 0.035) { add('rock', x, z, 0.6 + rng() * 1.8, 0, 0.35); continue; }

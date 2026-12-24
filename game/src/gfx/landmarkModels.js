@@ -6,6 +6,7 @@ const STONE = [0.62, 0.61, 0.58], DARKSTONE = [0.42, 0.41, 0.4], WOOD = [0.45, 0
 const WHITE = [0.9, 0.88, 0.82], WINDOW = [1.0, 0.78, 0.4], RED = [0.66, 0.22, 0.16], FIRE = [1, 0.6, 0.2], BRAZIER = [0.3, 0.25, 0.2];
 const WALLS = { commons: [0.9, 0.86, 0.76], fen: [0.72, 0.64, 0.5], downs: [0.94, 0.93, 0.88], bracken: [0.6, 0.52, 0.46], tarns: [0.62, 0.66, 0.7], fells: [0.55, 0.55, 0.56] };
 const ROOFS = { commons: THATCH, fen: [0.6, 0.52, 0.32], downs: [0.55, 0.3, 0.22], bracken: [0.36, 0.3, 0.3], tarns: [0.3, 0.34, 0.4], fells: [0.32, 0.33, 0.36] };
+const PEBBLE = [[0, -0.3], [0.85, -0.15], [1, 0.02], [0.88, 0.2], [0.55, 0.33], [0, 0.38]];
 const lit = (x, y, z, r) => [x, y, z, 1, 0.75, 0.4, r];
 
 function house(b, glow, x, z, ry, w, d, h, wall, roof, rng) {
@@ -21,6 +22,8 @@ function house(b, glow, x, z, ry, w, d, h, wall, roof, rng) {
   }
   b.box(...P(w * 0.3, h, 0), 0.6, h * 0.75 + 1.1, 0.6, DARKSTONE, 0, ry);
 }
+
+const bars = (b, x, z, ry, o, c) => b.at(x, 1.4, z, ry).box(0, 0, o, 0.09, 2.2, 0.05, c).box(0, 0.72, o, 1, 0.08, 0.05, c).box(0, 1.46, o, 1, 0.08, 0.05, c).at();
 
 const BUILDERS = {
   village(b, glow, p, level) {
@@ -39,6 +42,9 @@ const BUILDERS = {
     glow.push([0, 0.4, -2.4, 1, 0.7, 0.35, 5]);
     // timber frame: corner posts, studs and rails; a door frame, one plank leaf shut and one swung out
     const BEAM = [0.22, 0.15, 0.09];
+    // glazing bars across the hall's lit windows
+    for (const x of [-3, 3]) for (const [z, o] of [[-4.45, 0.08], [-11.55, -0.08]]) bars(b, x, z, 0, o, BEAM);
+    for (const x of [-4.55, 4.55]) for (const z of [-9.6, -6.4]) bars(b, x, z, Math.PI / 2, Math.sign(x) * 0.08, BEAM);
     for (const [x, z] of corners(4.5, 3.5)) b.box(x, -0.5, z - 8, 0.4, 6.6, 0.4, BEAM);
     for (const [x, z, r] of [[0, -4.42, 0], [0, -11.58, 0], [-4.58, -8, 1.57], [4.58, -8, 1.57]]) for (const y of [3.9, 5.6]) b.box(x, y, z, r ? 7 : 9, 0.3, 0.1, BEAM, 0, r);
     for (const x of [-1.75, 1.75, -0.95, 0.95]) b.box(x, -0.5, -4.4, 0.3, x * x > 1 ? 4.4 : 3.2, 0.16, BEAM);
@@ -123,7 +129,7 @@ const BUILDERS = {
     b.box(4.8, -0.5, -2, 3, 6, 2.5, [0.5, 0.48, 0.44], 0, 0.4);
     // the shepherds' beacon burns in an iron basket on the roof, seen across the valley
     b.cyl(0, 19, 0, 1.1, 1.6, 1.2, 8, BRAZIER).cyl(0, 20, 0, 1.2, 0.2, 2.2, 7, FIRE, 2.5);
-    glow.push([0, 21, 0, 4, 2.2, 0.7, 12]);
+    glow.push([0, 21, 0, 2.6, 1.4, 0.45, 4]);
     return 23;
   },
   shrine(b, glow) {
@@ -157,7 +163,9 @@ export function buildFords(fords, terrain, geo) {
     const { ax, az, half } = geo(f), wl = terrain.waterLevelAt(f.x, f.z);
     for (let t = -half + 2; t <= half - 2; t += 1.7) {
       const x = f.x + ax * t + Math.sin(t * 3.1) * 0.4, z = f.z + az * t + Math.cos(t * 2.3) * 0.4;
-      b.sphere(x, Math.max(terrain.heightAt(x, z), wl - 0.12), z, 0.55 + Math.abs(Math.sin(t * 7)) * 0.2, STONE, 7, 0.35);
+      // each stone one smooth water-worn pebble
+      const r = 0.6 + Math.abs(Math.sin(t * 7)) * 0.2;
+      b.at(x, Math.max(terrain.heightAt(x, z), wl - 0.12), z, t * 2.1, r).lathe(0, 0, 0, PEBBLE, 10, STONE, { sx: 1.2, sz: 0.85 }).at();
     }
     for (const sd of [-1, 1]) {
       const x = f.x + ax * sd * (half + 1.5) + az * 3, z = f.z + az * sd * (half + 1.5) - ax * 3, y = terrain.heightAt(x, z);
@@ -170,7 +178,7 @@ export function buildFords(fords, terrain, geo) {
 
 /** How much each landmark kind is enlarged, so it reads from across the upland. */
 export const LANDMARK_SCALE = { village: 1, greattree: 1.9, windmill: 2, stones: 1.6, arch: 2.2, belltower: 2, beacon: 1.8, stilthut: 1.6,
-  obelisk: 2, barrow: 1.4, tower: 3.6, shrine: 1.8, lighthouse: 2.3, summit: 2 };
+  obelisk: 2, barrow: 1.4, tower: 3, shrine: 1.8, lighthouse: 2.3, summit: 2 };
 
 /** Model of a place of the given kind; `level` grows a village with its links. */
 export function buildPlace(place, level = 0) {
@@ -179,20 +187,25 @@ export function buildPlace(place, level = 0) {
   return { mesh: b.data(), glow, height };
 }
 
-/** A cairn after n of its five stones: a tapering pile of flat angular stones set into the ground, four per stage
- *  (an unstarted site shows a low ring), and a flag once it stands. */
+/** A cairn after n of its five stones: a tapered stack that gains a course with each, its stones smaller
+ *  toward the top (an unstarted site shows a low ring), and once it stands an upright post with a rippling flag. */
 export function buildCairn(n) {
-  const b = new MeshBuilder(), layers = [7, 5, 4, 2, 1, 1], want = n ? n * 4 : 3;
-  let k = 0;
-  layers.forEach((count, L) => {
-    const r = 1.05 * (1 - L / 6.2), y = -0.22 + L * 0.36;
-    for (let i = 0; i < count && k < want; i++, k++) {
-      const a = (i / count) * Math.PI * 2 + L * 0.7, w = 0.62 - L * 0.06 + (k % 3) * 0.05;
-      b.at(Math.cos(a) * r * (count > 1 ? 1 : 0.1), y, Math.sin(a) * r * (count > 1 ? 1 : 0.1), a + k, 1, ((k * 7) % 5 - 2) * 0.06)
-        .sphere(0, 0, 0, w, k % 3 ? STONE : [0.7, 0.68, 0.62], 5, 0.42).at();
-    }
+  const b = new MeshBuilder(), courses = n ? [7, 6, 5, 4, 3, 1].slice(5 - n) : [3];
+  let y = -0.2;
+  courses.forEach((count, L) => {
+    const w = 0.16 + 0.045 * count, r = count > 1 ? count * w / 3.4 : 0;
+    for (let i = 0; i < count; i++) { const a = (i + L * 0.5) / count * 6.283;
+      b.sphere(Math.cos(a) * r, y + w * 0.5, Math.sin(a) * r, w * (1 + (i % 3) * 0.08), (i + L) % 3 ? STONE : [0.7, 0.68, 0.62], 7, 0.72); }
+    y += w * 0.95;
   });
-  if (n >= 5) b.box(0, 0, 0, 0.1, 4.1, 0.1, WOOD).box(0.4, 3.5, 0, 0.8, 0.5, 0.03, [0.85, 0.3, 0.18]);
+  if (n >= 5) {
+    const R = [0.8, 0.24, 0.15], E = [0.95, 0.85, 0.55], fz = (x) => Math.sin(x * 4.5 - 1.58) * 0.12 * x, F = (x, y, d = 0) => [x, y, fz(x) + d], C = fz(0.7);
+    b.cyl(0, 0.5, 0, 0.07, 0.05, 3.75, 6, WOOD);
+    // the flag in folds, and a pale lozenge on both faces
+    for (let i = 0; i < 8; i++) { const x0 = 0.06 + i * 0.14, x1 = x0 + 0.14, N = (x) => [(fz(x) - fz(x + 0.01)) * 100, 0, 1];
+      b.triN(F(x0, 3.5), F(x1, 3.5), F(x1, 4.15), N(x0), N(x1), N(x1), R).triN(F(x0, 3.5), F(x1, 4.15), F(x0, 4.15), N(x0), N(x1), N(x0), R); }
+    for (const d of [C - 0.045, C + 0.045]) b.quad([0.7, 3.6, d], [0.87, 3.82, d], [0.7, 4.05, d], [0.53, 3.82, d], E);
+  }
   return b.data();
 }
 
