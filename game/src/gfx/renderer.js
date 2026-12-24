@@ -47,7 +47,7 @@ export function createRenderer(canvas, g) {
   R.tuft = makeMesh(gl, sm.tuft); R.stone = makeMesh(gl, sm.rock);
   R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.78, 0.68, 0.52], 5, 0.75).data());
   const upload = (fig) => ({ ...fig, parts: fig.parts.map((p) => ({ ...p, m: makeMesh(gl, p.mesh) })) });
-  R.hero = upload(buildPerson(HERO)); R.pony = upload(buildPony()); R.sheep = upload(buildSheep()); R.oxcart = upload(buildOxCart());
+  R.hero = upload(buildPerson(HERO, true)); R.pony = upload(buildPony()); R.sheep = upload(buildSheep()); R.oxcart = upload(buildOxCart());
   R.folk = Object.fromEntries(FOLK.map((f) => [f.id, upload(buildPerson(f))]));
   R.cairns = [0, 1, 2, 3, 4, 5].map((n) => makeMesh(gl, buildCairn(n)));
   R.lamp = makeMesh(gl, buildLamp());
@@ -211,11 +211,12 @@ export function drawFrame(R, g, cam, w, h) {
     if (!inFrustum(x, y + 1, z, 4)) return;
     const root = mat4.trs(x, y, z, heading), bob = Math.abs(Math.sin(phase)) * 0.05 * amt, far = Math.hypot(x - cam.eye[0], z - cam.eye[2]), near = far < 60;
     const flat = near && new Float32Array([1, 0, 0, 0, -sx, 0, -sz, 0, 0, 0, 1, 0, sx * y, y + 0.04, sz * y, 1]);
+    const Ms = {};
     for (const part of fig.parts) {
       if (far > 30 && part.joint === 'scarf') continue;
-      const ang = over?.[part.joint] ?? jointAngle(part.joint, phase, amt, g.time + x), y0 = part.py + (part.joint === 'cart' ? 0 : bob);
-      // a head turns about its neck; every other part swings about its joint
-      const M = mat4.mul(root, part.joint === 'look' ? mat4.trs(part.px, y0, part.pz, ang) : mat4.trs(part.px, y0, part.pz, 0, ang));
+      const ang = over?.[part.joint] ?? jointAngle(part.joint, phase, amt, g.time + x), y0 = part.py + (part.on || part.joint === 'cart' ? 0 : bob);
+      // a head turns about its neck; every other part swings about its joint, carried by the part it hangs from
+      const M = Ms[part.joint] = mat4.mul(part.on ? Ms[part.on] : root, part.joint === 'look' ? mat4.trs(part.px, y0, part.pz, ang) : mat4.trs(part.px, y0, part.pz, 0, ang));
       draw(part.m, M, y);
       if (near) shadows.push(part.m, mat4.mul(flat, M), y);
     }
@@ -287,7 +288,7 @@ export function drawFrame(R, g, cam, w, h) {
       draw(R.dust, mat4.trs(x, y, z, i, 0, (0.3 + ph * 0.45) * (1 - ph * 0.7)), y);
     }
   }
-  if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, armL: -0.5, armR: -0.5 });
+  if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, shinL: 1.2, shinR: 1.2, armL: -0.5, armR: -0.5 });
   else if (g.lookout) {
     // at a look-out the walker points: at the task if in view, else where the eye looks
     const view = Math.atan2(cam.look[0] - cam.eye[0], cam.look[2] - cam.eye[2]), to = task ? Math.atan2(task.x - p.x, task.z - p.z) : view;
