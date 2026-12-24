@@ -1,9 +1,10 @@
 // Draws a frame: sky, LOD terrain, woods, grass, places and what villagers built, travellers, water, glows.
+import { mat4 } from '../core/mat4.js';
+import { PROGRAMS } from './shaders.js';
+import { buildPerson, buildPony, buildOxCart, buildSheep, jointAngle } from './figures.js';
 import { fieldFurniture, cropGrid, FIELD_GRID, FIELD_VILLAGES } from '../world/fields.js';
 import { scatterMeshes, scatterInstances, grassAround } from './scatter.js';
 import { createGL, makeProgram, setUniforms, makeMesh, dropMesh, setInstances, drawMesh, makeByteTexture, updateByteTexture } from './glContext.js';
-import { PROGRAMS } from './shaders.js';
-import { mat4 } from '../core/mat4.js';
 import { buildTerrainMesh, drawTerrain, buildWaterData } from './terrainMesh.js';
 import { MeshBuilder } from './meshBuilder.js';
 import { HERO, FOLK } from '../data/folk.js';
@@ -12,7 +13,6 @@ import { PLACES, TARNS, FORDS } from '../data/places.js';
 import { WEAR_RES } from '../world/wear.js';
 import { FOG_RES } from '../world/fogOfWar.js';
 import { CAIRN_STONES, BRIDGE_RISE, bridgeGeometry } from '../world/settlements.js';
-import { buildPerson, buildPony, buildOxCart, buildSheep, jointAngle } from './figures.js';
 import { buildPlace, LANDMARK_SCALE, buildFords, buildCairn, buildLamp, buildBridge, buildMarket, buildCurio } from './landmarkModels.js';
 
 export function createRenderer(canvas, g) {
