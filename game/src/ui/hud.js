@@ -47,13 +47,13 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   compass(ctx, g, cam, task, W);
   if (task) {
     const dx = task.x - p.x, dz = task.z - p.z, dist = Math.hypot(dx, dz), id = task.id.split(':')[1];
-    panel(ctx, 14, 12, 300, 48);
-    text(ctx, `TASK · ${task.kind.toUpperCase()}`, 25, 28, 'bold 10', RED);
-    text(ctx, task.text, 25, 47, 14, INK, 'left', 205);
-    text(ctx, dist < 40 ? 'here' : `${Math.round(dist)} m ${compassWord(dx, dz)}`, 304, 28, 10, 'rgba(43,29,16,0.75)', 'right');
+    panel(ctx, 14, 12, 340, 56);
+    text(ctx, `TASK · ${task.kind.toUpperCase()}`, 26, 31, 'bold 12', RED);
+    text(ctx, task.text, 26, 54, 16, INK, 'left', 236);
+    text(ctx, dist < 40 ? 'here' : `${Math.round(dist)} m ${compassWord(dx, dz)}`, 342, 31, 12, 'rgba(43,29,16,0.75)', 'right');
     if (task.kind === 'cairn' && g.S.visited[id]) {
       const n = g.S.cairns[id] || 0;
-      for (let i = 0; i < CAIRN_STONES; i++) { ctx.fillStyle = i < n ? INK : 'rgba(43,29,16,0.2)'; ctx.beginPath(); ctx.arc(240 + i * 14, 43, 4.5, 0, 7); ctx.fill(); }
+      for (let i = 0; i < CAIRN_STONES; i++) { ctx.fillStyle = i < n ? INK : 'rgba(43,29,16,0.2)'; ctx.beginPath(); ctx.arc(272 + i * 15, 50, 5, 0, 7); ctx.fill(); }
     }
   }
   // minimap
@@ -75,9 +75,11 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
   text(ctx, 'stamina', 183, Hh - 54 + 6 + 9, 9, 'rgba(43,29,16,0.55)');
   text(ctx, `${clockText(g.sky.hour)} · ${weatherName(g.sky)}`, 25, Hh - 32, 11, INK);
   text(ctx, p.carrying ? 'carrying goods' : p.mounted ? 'F · climb down' : Math.hypot(p.pony.x - p.x, p.pony.z - p.z) < 4.5 ? 'F · ride Burr' : 'F · whistle for Burr', 25, Hh - 19, 11, INK);
-  // journey strip
+  // journey strip: shown 4 s after a value changes, then fades
   const items = [['roads', `${st.roadKm.toFixed(1)} km`], ['cairns', `${st.cairns}/${st.places}`], ['places', `${st.reached}/${st.places}`], ['links', st.links],
     ['travellers', st.travellers], ['curios', `${st.found}/${st.curios}`], ['tasks', `${st.tasksDone}/${st.tasks}`]];
+  const sk = items.join(); if (H.sk !== sk) { if (H.sk) H.st = g.time; H.sk = sk; }
+  ctx.globalAlpha = Math.max(0, Math.min(1, 5 - g.time + (H.st ?? -9)));
   ctx.font = '11px Georgia, serif';
   const sw = items.reduce((a, [k, v]) => a + ctx.measureText(`${k} ${v}`).width + 18, 0);
   let x = (W - sw) / 2;
@@ -86,6 +88,7 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
     text(ctx, k, x, Hh - 18, 11, 'rgba(43,29,16,0.6)'); x += ctx.measureText(k + ' ').width;
     text(ctx, String(v), x, Hh - 18, 'bold 11', INK); x += ctx.measureText(String(v)).width + 18;
   }
+  ctx.globalAlpha = 1;
   // toasts
   g.messages.filter((m) => g.time - m.t < 7).slice(-2).forEach((m, i) => {
     ctx.globalAlpha = Math.min(1, (7 - (g.time - m.t)) / 1.5); ctx.font = 'italic 14px Georgia, serif';
