@@ -5,17 +5,17 @@ export const WORLD_SIZE = 2048;
 // base: ground height; relief: hill height; rough: crag share; wet: bog share; trees: woodland share.
 const region = (id, name, x, z, base, relief, rough, wet, trees, grass, dry, blurb) => ({ id, name, x, z, base, relief, rough, wet, trees, grass, dry, blurb });
 export const REGIONS = [
-  region('commons', 'The Low Commons', 1000, 1680, 34, 38, 0.1, 0.08, 0.35, [0.47, 0.62, 0.27], [0.66, 0.66, 0.36],
+  region('commons', 'The Low Commons', 1000, 1680, 34, 38, 0.1, 0.08, 0.22, [0.42, 0.56, 0.25], [0.64, 0.62, 0.34],
     'Soft meadows where you wake, with the village of Wendlow.'),
-  region('fen', 'Sallow Fen', 1700, 1320, 10, 9, 0, 0.7, 0.2, [0.45, 0.55, 0.32], [0.6, 0.58, 0.38],
+  region('fen', 'Sallow Fen', 1700, 1320, 10, 9, 0, 0.7, 0.2, [0.4, 0.45, 0.28], [0.58, 0.46, 0.3],
     'Reed beds and black bog; the short line is rarely the quick one.'),
-  region('downs', 'Greywether Downs', 400, 1480, 60, 75, 0.15, 0.02, 0.12, [0.58, 0.66, 0.34], [0.78, 0.76, 0.52],
+  region('downs', 'Greywether Downs', 400, 1480, 60, 75, 0.15, 0.02, 0.12, [0.64, 0.69, 0.42], [0.84, 0.82, 0.62],
     'Bare chalk swells crowned with old stones.'),
-  region('bracken', 'Brackenrise', 430, 760, 95, 120, 0.55, 0.12, 0.25, [0.5, 0.48, 0.28], [0.62, 0.42, 0.26],
+  region('bracken', 'Brackenrise', 430, 760, 95, 120, 0.55, 0.12, 0.25, [0.5, 0.47, 0.27], [0.64, 0.42, 0.25],
     'Rust-red moor and broken crags above the Wend.'),
-  region('tarns', 'The Tarnlands', 1580, 680, 70, 70, 0.25, 0.2, 0.45, [0.38, 0.55, 0.36], [0.5, 0.6, 0.42],
+  region('tarns', 'The Tarnlands', 1580, 680, 70, 70, 0.25, 0.2, 0.45, [0.3, 0.46, 0.38], [0.42, 0.52, 0.44],
     'Pine knolls ringed by cold still lakes.'),
-  region('fells', 'Highcairn Fells', 1000, 260, 180, 175, 0.5, 0.05, 0.08, [0.52, 0.56, 0.42], [0.6, 0.6, 0.55],
+  region('fells', 'Highcairn Fells', 1000, 260, 180, 175, 0.5, 0.05, 0.08, [0.5, 0.52, 0.42], [0.6, 0.57, 0.5],
     'High grey fells past the Skell gorge, crowned by Highcairn.'),
 ];
 

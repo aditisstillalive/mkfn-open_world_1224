@@ -4,6 +4,7 @@ import { WORLD_SIZE, REGIONS, PLACES, RIVERS, TARNS } from '../data/places.js';
 
 export const CELL = 4;
 export const GRID = WORLD_SIZE / CELL + 1;
+const HILLS = [['highcairn', 210, 170, 0, 0], ['kettle', 95, 120, 70, -10]];
 const nearest = (x, z) => clamp(Math.round(z / CELL), 0, GRID - 1) * GRID + clamp(Math.round(x / CELL), 0, GRID - 1);
 
 function nearestOnRiver(river, x, z) {
@@ -35,8 +36,8 @@ function rawHeight(x, z, w) {
   for (let i = 0; i < REGIONS.length; i++) { base += REGIONS[i].base * w[i]; relief += REGIONS[i].relief * w[i]; rough += REGIONS[i].rough * w[i]; }
   let h = base + relief * (0.72 * fbm(x / 340, z / 340, 5, 3) + 0.28 * fbm(x / 95, z / 95, 3, 7) - 0.45);
   h += rough * relief * 0.9 * (ridged(x / 210, z / 210, 4, 11) - 0.35);
-  const hc = PLACES.find((p) => p.id === 'highcairn');
-  h += 210 * Math.exp(-(((x - hc.x) ** 2 + (z - hc.z) ** 2) / (170 * 170)));
+  // two named heights: the summit of the fells, and the Kettle Stones' hill that overlooks Wendlow
+  for (const [id, rise, r, dx, dz] of HILLS) { const p = PLACES.find((q) => q.id === id); h += rise * Math.exp(-(((x - p.x - dx) ** 2 + (z - p.z - dz) ** 2) / (r * r))); }
   const edge = Math.min(x, z, WORLD_SIZE - x, WORLD_SIZE - z);
   h += 120 * (1 - smooth(0, 120, edge)) * (0.35 + 0.65 * ridged(x / 90, z / 90, 3, 5));
   return h;

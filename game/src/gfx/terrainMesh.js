@@ -16,10 +16,14 @@ export function groundColor(T, x, z) {
     for (let k = 0; k < 3; k++) c[k] += lerp(r.grass[k], r.dry[k], dry) / 5;
   }
   const depth = T.waterDepthAt(x, z), heather = REGIONS[T.regionAt(x, z)].id === 'bracken' ? smooth(0.55, 0.7, fbm(x / 60, z / 60, 3, 23)) : 0;
-  const rock = smooth(0.45, 0.85, T.slopeAt(x, z) + (fbm(x / 30, z / 30, 2, 25) - 0.5) * 0.3);
-  let col = lerp3(lerp3(c, [0.45, 0.28, 0.32], heather * 0.6), [0.5, 0.49, 0.47], rock);
+  const h = T.heightAt(x, z), slope = T.slopeAt(x, z), rock = smooth(0.45, 0.85, slope + (fbm(x / 30, z / 30, 2, 25) - 0.5) * 0.3);
+  // crags in strata of warm and cold grey, scree fans below them, snow lying on the gentler high ground
+  const band = 0.5 + 0.5 * Math.sin(h * 0.11 + fbm(x / 90, z / 90, 2, 29) * 7);
+  const crag = lerp3(lerp3([0.5, 0.45, 0.4], [0.4, 0.41, 0.44], smooth(60, 260, h)), [0.64, 0.61, 0.56], band * 0.55);
+  const scree = smooth(0.28, 0.45, slope) * (1 - rock) * smooth(70, 130, h) * smooth(0.4, 0.6, fbm(x / 22, z / 22, 2, 31));
+  let col = lerp3(lerp3(lerp3(c, [0.45, 0.28, 0.32], heather * 0.6), [0.6, 0.58, 0.54], scree * 0.8), crag, rock);
   col = lerp3(col, [0.27, 0.27, 0.16], smooth(0.2, 0.7, T.bogAt(x, z)));
-  col = lerp3(col, [0.94, 0.95, 0.97], smooth(300, 360, T.heightAt(x, z) + fbm(x / 50, z / 50, 2, 27) * 60) * (1 - rock * 0.6));
+  col = lerp3(col, [0.94, 0.95, 0.97], smooth(250, 320, h + fbm(x / 50, z / 50, 2, 27) * 70) * (1 - smooth(0.5, 0.9, slope) * 0.7));
   if (depth > 0) col = lerp3(col, [0.36, 0.33, 0.26], smooth(0, 0.6, depth));
   return [...col, rock];
 }

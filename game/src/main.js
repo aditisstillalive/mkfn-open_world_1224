@@ -2,7 +2,7 @@
 import { makeHud, drawHud } from './ui/hud.js';
 import { drawMapView, drawTitle, drawNotice } from './ui/mapView.js';
 import { makeGame, advance, rebuildNetwork } from './play/game.js';
-import { makeCamera, stepCamera, poseCamera } from './play/camera.js';
+import { makeCamera, stepCamera, poseCamera, lookoutPose } from './play/camera.js';
 import { makeInput } from './play/input.js';
 import { saveTo, loadFrom } from './play/save.js';
 import { makeSound } from './play/sound.js';
@@ -37,7 +37,7 @@ function start() {
   if (shot) {
     import('./shots.js').then(({ setupShot }) => {
       const pose = setupShot(g, shot, Object.fromEntries(params));
-      poseCamera(cam, pose.eye, pose.look, pose.fov);
+      poseCamera(cam, pose.eye, pose.look, pose.fov); cam.roll = pose.roll || 0;
       const [w, h] = [innerWidth, innerHeight];
       for (let i = 0; i < 3; i++) drawFrame(R, g, cam, w, h);
       if (R.gl.isContextLost() || R.stats.tris < 1000) { console.error(`TRODDEN: only ${R.stats.tris} terrain triangles drawn, not a 3D render`); return; }
@@ -63,7 +63,10 @@ function start() {
       input.camYaw = cam.yaw;
       const s0 = performance.now(); advance(g, input, dt); const sm = performance.now() - s0;
       perf.sim += (sm - perf.sim) * 0.05; if (perf.frames > 30) perf.simWorst = Math.max(perf.simWorst, sm);
-      stepCamera(cam, g.player, input, g.terrain, dt);
+      const lk = g.lookout, p = g.player;
+      // a finished cairn earns a look-out over the land below, until you move or look
+      if (lk && (lk.t += dt) < 7 && p.speed < 0.5 && !input.lookX && !input.lookY) poseCamera(cam, ...lookoutPose(g.terrain, p.x, p.z, lk.t), 1.05);
+      else { g.lookout = null; stepCamera(cam, p, input, g.terrain, dt); }
       if (input.ui.map) setMode('map');
       saveClock -= dt;
       if (saveClock <= 0) { saveClock = 20; saveTo(localStorage, g); }

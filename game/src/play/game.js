@@ -8,7 +8,7 @@ import { placeCurios } from '../world/curios.js';
 import { makePlayer, stepPlayer, toggleMount } from './player.js';
 import { makeSkyState, stepSky, skyLighting } from './weather.js';
 import { buildTasks, updateTasks, currentTask, updateCarrying } from './tasks.js';
-import { PLACES } from '../data/places.js';
+import { PLACES, REGIONS } from '../data/places.js';
 import { makeRng } from '../core/noise.js';
 import { makeFloodScratch, linkedGroups, cellOf, NET_RES } from '../world/roadNetwork.js';
 
@@ -77,8 +77,13 @@ export function stepGame(g, input, dt) {
   else if ((g.stoneClock += dt) > 0.6) {
     g.stoneClock = 0;
     const r = addCairnStone(g.S, p.x, p.z, g.fog);
+    if (r?.stones === CAIRN_STONES) g.lookout = { t: 0 };
     if (r) say(g, r.stones === CAIRN_STONES ? `The cairn at ${r.place.name} stands. The mist lifts from its hill for good.` : `Stone ${r.stones} of ${CAIRN_STONES} on the cairn.`);
   }
+  // travellers you pass say their piece once; crossing into a region, it names itself
+  for (const tr of g.TR.list) if (!tr.spoke && tr.goods && Math.hypot(tr.x - p.x, tr.z - p.z) < 4) { tr.spoke = true; say(g, `${tr.type.name}: "${tr.type.says.replace('{goods}', tr.goods).replace('{to}', tr.to)}"`); }
+  const reg = REGIONS[g.terrain.regionAt(p.x, p.z)];
+  if (reg.id !== g.region) { if (g.region) say(g, `${reg.name}: ${reg.blurb}`); g.region = reg.id; }
   for (const c of g.curios) if (!g.found[c.id] && Math.hypot(c.x - p.x, c.z - p.z) < 3.5) { g.found[c.id] = true; say(g, `Found: ${c.name}.`); }
   const carry = updateCarrying(g.tasks, g); if (carry) say(g, carry);
   g.netClock -= dt;

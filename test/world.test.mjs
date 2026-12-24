@@ -7,6 +7,7 @@ import { groundAt } from '../game/src/play/groundRules.js';
 import { serialize, restore, packGrid, unpackGrid } from '../game/src/play/save.js';
 import { linkKey, CAIRN_STONES } from '../game/src/world/settlements.js';
 import { FOLK } from '../game/src/data/folk.js';
+import { lookoutPose } from '../game/src/play/camera.js';
 
 const base = makeGame();
 const fresh = () => makeGame(base.terrain);
@@ -86,6 +87,12 @@ test('a cairn takes five stones and lifts the mist around it', () => {
   for (let s = 0; s < 6 * 60; s++) advance(g, input, 1 / 60);
   assert.equal(g.S.cairns.kettle, CAIRN_STONES);
   assert.ok(g.fog.at(p.x + 140, p.z) > 0.9);
+  // the fifth stone earns a look-out: a camera above the hill, looking down toward the nearest other village
+  assert.ok(g.lookout);
+  const [eye, look] = lookoutPose(g.terrain, g.player.x, g.player.z, 0);
+  assert.ok(eye[1] > g.terrain.heightAt(eye[0], eye[2]) + 1 && look[1] < eye[1]);
+  const w = placeById('wendlow'), toW = Math.atan2(w.x - eye[0], w.z - eye[2]), toLook = Math.atan2(look[0] - eye[0], look[2] - eye[2]);
+  assert.ok(Math.abs(Math.atan2(Math.sin(toW - toLook), Math.cos(toW - toLook))) < 0.3);
 });
 
 test('60 Hz and 144 Hz frames move the walker the same distance', () => {

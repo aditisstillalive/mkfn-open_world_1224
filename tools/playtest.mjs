@@ -26,7 +26,8 @@ await page.keyboard.press('Enter');
 const hold = async (key, ms) => { await page.keyboard.down(key); await page.waitForTimeout(ms); await page.keyboard.up(key); };
 await hold('KeyW', 5000);
 await page.screenshot({ path: join(outDir, '2-walk.png') });
-await page.keyboard.press('KeyF'); await page.waitForTimeout(4000); await page.keyboard.press('KeyF'); await page.waitForTimeout(500);
+await page.keyboard.press('KeyF'); for (let i = 0; i < 4; i++) { await page.waitForTimeout(3000); await page.keyboard.press('KeyF'); }
+await page.waitForTimeout(500);
 await hold('KeyD', 600); await hold('KeyW', 4000);
 await page.screenshot({ path: join(outDir, '3-ride.png') });
 await page.keyboard.press('KeyM'); await page.waitForTimeout(1500);

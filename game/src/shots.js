@@ -1,5 +1,6 @@
 // Screenshot scenarios (?shot=name&hour=&weather=&cam=k:v,…): a journey replayed through the game's own rules.
-import { placeById, PLACES } from './data/places.js';
+import { lookoutPose } from './play/camera.js';
+import { placeById } from './data/places.js';
 import { rebuildNetwork, say } from './play/game.js';
 import { sightRadius } from './world/fogOfWar.js';
 import { stepTravellers } from './world/travellers.js';
@@ -11,7 +12,7 @@ import { skyLighting } from './play/weather.js';
 
 // Legs walked (place ids or [x,z] waypoints) and how many feet wore each.
 const JOURNEY = [
-  { route: ['wendlow', [1090, 1640], [1180, 1590], 'kettle'], passes: 7 },
+  { route: ['wendlow', [1090, 1640], [1180, 1600], [1232, 1580], 'kettle'], passes: 7 },
   { route: ['kettle', [1400, 1500], 'heronpost', [1620, 1420], 'reedmere'], passes: 5 },
   { route: ['wendlow', [930, 1620], 'millrise', [620, 1560], 'chalkcombe'], passes: 6 },
   { route: ['wendlow', [1100, 1780], 'oldthorn'], passes: 3 },
@@ -23,21 +24,16 @@ const JOURNEY = [
 
 const pt = (w) => (typeof w === 'string' ? [placeById(w).x, placeById(w).z] : w);
 
-/** Wear one leg as a walker would; `fade` [from, to] thins the feet along it, or [[u, feet], …] sets them in stages. */
-const feetAt = (fade, u) => {
-  if (!Array.isArray(fade[0])) return fade[0] + (fade[1] - fade[0]) * u ** 0.8;
-  const k = fade.findIndex(([v]) => v >= u), [u0, f0] = fade[Math.max(0, k - 1)], [u1, f1] = fade[k];
-  return u1 > u0 ? f0 + (f1 - f0) * (u - u0) / (u1 - u0) : f1;
-};
-function walkLeg(g, { route, passes, fade, width = 1 }, rng) {
+/** Wear one leg as `passes` walkers would. */
+function walkLeg(g, { route, passes }, rng) {
   const pts = route.map(pt), line = [];
   for (let i = 1; i < pts.length; i++) {
     const [ax, az] = pts[i - 1], [bx, bz] = pts[i], l = Math.hypot(bx - ax, bz - az), n = Math.ceil(l / 2);
     for (let s = 1; s <= n; s++) {
-      const t = s / n, f = fade ? feetAt(fade, (i - 1 + t) / (pts.length - 1)) : passes, feet = Math.floor(f) + (rng() < f % 1 ? 1 : 0);
+      const t = s / n, f = passes, feet = Math.floor(f) + (rng() < f % 1 ? 1 : 0);
       const wob = Math.sin(t * Math.PI) * (valueNoise(t * 4 + i * 3.1, ax * 0.01, 77) - 0.5) * Math.min(40, l * 0.12);
       const x = ax + (bx - ax) * t - (bz - az) / l * wob, z = az + (bz - az) * t + (bx - ax) / l * wob;
-      for (let k = 0; k < feet; k++) g.wear.stamp(x + (rng() - 0.5) * 1.6 * width, z + (rng() - 0.5) * 1.6 * width, (1.7 + f * 0.12) * width, 38);
+      for (let k = 0; k < feet; k++) g.wear.stamp(x + (rng() - 0.5) * 1.6, z + (rng() - 0.5) * 1.6, 1.7 + f * 0.12, 38);
       if (s % 5 === 0) g.fog.reveal(x, z, sightRadius(g.terrain.heightAt(x, z) - g.localBase(x, z)));
       line.push([x, z]);
     }
@@ -52,7 +48,6 @@ function replayJourney(g, legs, opts = {}) {
   g.legLines = legs.map((leg) => walkLeg(g, leg, rng));
   g.player.distance = g.legLines.reduce((m, l) => m + pathLength(l), 0);
   for (const id of opts.cairns || []) { g.S.cairns[id] = CAIRN_STONES; const p = placeById(id); g.fog.reveal(p.x, p.z, 270); }
-  Object.assign(g.S.cairns, opts.partial);
   for (const b of ['wendbridge', ...(opts.bridges || [])]) g.S.bridges[b] = 0;
   stepBridges(g.S, 1000, g.wear, g.bridges);
   rebuildNetwork(g);
@@ -68,16 +63,20 @@ function replayJourney(g, legs, opts = {}) {
 
 // Each shot: sky, where the walker stands and faces, and the camera.
 const SHOTS = {
-  cover: { hour: 17.2, weather: 'fair', skip: [3], frontier: { route: ['wendlow', [1058, 1745], [1096, 1792], [1106, 1842], [1101, 1886]], passes: 8, fade: [[0, 22], [0.4, 14], [0.55, 4.5], [0.8, 3.5], [0.86, 1.8], [1, 1.6]], width: 1.2 },
-    onLeg: [7, 1], face: [1118, 1933], pony: [2.2, -4.5], cam: { from: [1105.5, 1888.6], up: 2.6, at: [1046, 1812], atUp: -1, fov: 1.1 },
-    walkOn: [0, 0.22], walkers: [['carter', 0, -1, 1.5], ['pedlar', 22, 1, -1], ['minstrel', 46, -1, 1]],
-    cairns: ['kettle', 'wendlow', 'millrise', 'chalkcombe'], track: 'reach:lookout', msg: "Untrodden ground. Shepherd's Lookout stands above the mist." },
-  ford: { hour: 15.2, weather: 'rain', frontier: { route: [[1000, 1112], [1060, 1098], [1120, 1074], [1162, 1056], [1166, 1000], [1210, 940], [1330, 822]], passes: 3 },
-    at: [968, 1083], face: [1160, 1050], mounted: true, cam: { from: [958, 1080], up: 5, at: [1150, 1040], atUp: -3, fov: 1.1 },
-    cairns: ['kettle', 'wendlow', 'twinfirs', 'millrise'], msg: 'Rain: Cress Ford runs deep. Wendlow Bridge stays dry.' },
-  night: { hour: 21.0, weather: 'clear', onLeg: [5, 0.115, true], pony: [-4.2, 6], cam: { back: 7.5, up: 2.6, side: -2.5, lookUp: 2.6, fov: 0.95 },
-    walkers: [['pilgrim', 26, -1, 1.2], ['lamplighter', 58, 1, -1.4], ['pilgrim', 105, 1, 0]],
-    cairns: ['wendlow', 'millrise', 'oldthorn', 'reedmere'], partial: { kettle: 3 }, msg: 'Lamps go up along the road from Wendlow to The Twin Firs.' },
+  // the look-out a finished cairn earns: the roads you made, threading the valley below
+  cover: { hour: 17.9, weather: 'fair', skip: [3], frontier: { route: [[1214, 1588], [1226, 1570], [1234, 1556], [1237, 1549]], passes: 1.6 },
+    at: [1237, 1549], face: 'wendlow', pony: [-2.8, 1.8], cam: { lookout: -3.5 },
+    walkOn: [0, 0.5], walkers: [['carter', 0, 1, 1.5], ['pilgrim', 12, -1, -1], ['lamplighter', 24, 1, 1]],
+    cairns: ['kettle', 'wendlow', 'millrise'], track: 'reach:lookout', msg: "The Kettle Stones' cairn stands. Shepherd's Lookout rises from the mist to the west." },
+  road: { hour: 17.3, weather: 'fair', onLeg: [0, 0.6, true], pony: [2.4, 2.6], cam: { back: 4.6, up: 1.9, side: -1.3, lookUp: 3.2, fov: 1.0 },
+    walkers: [['carter', 16, 1, -1.8], ['pedlar', 30, 1, 1.3], ['pilgrim', 50, -1, 0.6]],
+    cairns: ['kettle', 'wendlow', 'millrise', 'oldthorn', 'heronpost', 'reedmere', 'chalkcombe'], track: 'reach:hollowarch', msg: 'Wendlow lights its lamps. Beyond it, Hollow Way Arch stands in the mist.' },
+  ford: { hour: 16.4, weather: 'fair', frontier: { route: [[1000, 1112], [1060, 1098], [1120, 1074], [1162, 1056], [1166, 1000], [1210, 940], [1330, 822]], passes: 3 },
+    at: [1163.5, 1044], face: [1166, 1000], mounted: true, cam: { back: 5, up: 2.4, side: -0.6, lookUp: 1.9, fov: 1.05, roll: -0.08 },
+    cairns: ['kettle', 'wendlow', 'twinfirs', 'millrise'], track: 'cairn:tarnby', msg: 'Cress Ford runs shallow today: the short way north to Tarnby.' },
+  night: { hour: 21.6, weather: 'clear', onLeg: [0, 0.075, true], pony: [-2.6, -3], cam: { back: 6, up: 2.2, side: 1.8, lookUp: 3.4, fov: 1.0 },
+    walkers: [['pilgrim', 10, 1, -1.4], ['lamplighter', 18, -1, 1.6], ['minstrel', 26, 1, 0.4], ['pilgrim', 34, -1, -1]],
+    cairns: ['wendlow', 'millrise', 'oldthorn', 'reedmere', 'kettle'], track: 'cairn:heronpost', msg: "Wendlow trades by lamplight. Heron Post's cairn still waits to the east." },
   map: { hour: 15, weather: 'fair', at: [1010, 128], face: 'scarhold', map: true, ending: true, cam: { back: 9, up: 3, side: 0, lookUp: 2, fov: 1 },
     frontier: [
       { route: ['tarnby', [1400, 650], 'fishershrine', [1200, 545], [1050, 528], [1000, 470], [995, 380], 'scarhold', [1000, 200], 'highcairn'], passes: 3 },
@@ -124,8 +123,8 @@ export function setupShot(g, name, over = {}) {
   if (over.weather) s.weather = over.weather;
   if (over.track) Object.assign(s, { track: over.track, msg: over.msg });
   for (const kv of (over.cam || '').split(',').filter(Boolean)) {
-    const [k, v] = kv.split(':'), pt = v.split('/').map(Number);
-    if (k === 'face' || k === 'pony') s[k] = pt; else s.cam[k] = k === 'from' || k === 'at' ? pt : +v;
+    const [k, v] = kv.split(':');
+    if (k === 'face' || k === 'pony') s[k] = v.split('/').map(Number); else s.cam[k] = +v;
   }
   const legs = JOURNEY.filter((_, i) => !(s.skip || []).includes(i));
   replayJourney(g, [...legs, ...[s.frontier || []].flat()], s);
@@ -134,10 +133,10 @@ export function setupShot(g, name, over = {}) {
   const p = g.player, k = s.cam;
   let i0 = 0;
   if (s.onLeg) {
-    const line = g.legLines[s.onLeg[0]], d = s.onLeg[2] ? -6 : 6, end = s.onLeg[1] >= 1;
-    i0 = end ? line.length - 1 : clearSpot(g, line, Math.floor(s.onLeg[1] * (line.length - 1)), d, k);
-    const a = line[i0], b = end ? line[i0 - 6] : line[i0 + d], sg = end ? -1 : 1;
-    p.x = a[0]; p.z = a[1]; p.heading = Math.atan2(sg * (b[0] - a[0]), sg * (b[1] - a[1]));
+    const line = g.legLines[s.onLeg[0]], d = s.onLeg[2] ? -6 : 6;
+    i0 = clearSpot(g, line, Math.floor(s.onLeg[1] * (line.length - 1)), d, k);
+    const a = line[i0], b = line[i0 + d];
+    p.x = a[0]; p.z = a[1]; p.heading = Math.atan2(b[0] - a[0], b[1] - a[1]);
   } else [p.x, p.z] = s.at;
   if (s.face) { const [fx, fz] = pt(s.face); p.heading = Math.atan2(fx - p.x, fz - p.z); }
   p.y = g.bridgeAt(p.x, p.z)?.deck ?? g.terrain.heightAt(p.x, p.z);
@@ -147,10 +146,12 @@ export function setupShot(g, name, over = {}) {
   Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: p.heading, speed: s.mounted ? 7 : 0, stride: 1.3 });
   if (s.walkers) poseWalkers(g, s, i0);
   if (s.ending) g.ended = true;
-  g.tracked = s.track || (name === 'night' ? 'cairn:kettle' : null);
+  g.tracked = s.track || null;
   if (s.msg) say(g, s.msg);
-  const eye = k.from ? [k.from[0], p.y + k.up, k.from[1]] : [p.x - sn * k.back + c * k.side, p.y + k.up, p.z - c * k.back - sn * k.side];
+  // the game's own look-out camera, or behind the walker
+  if (k.lookout) { const [eye, look] = lookoutPose(g.terrain, p.x, p.z, k.lookout); return { eye, look, fov: 1.05, map: false }; }
+  const eye = [p.x - sn * k.back + c * k.side, p.y + k.up, p.z - c * k.back - sn * k.side];
   eye[1] = Math.max(eye[1], g.terrain.heightAt(eye[0], eye[2]) + 1.5);
-  const look = k.from ? [k.at[0], g.terrain.heightAt(k.at[0], k.at[1]) + (k.atUp || 0), k.at[1]] : [p.x + sn * 30, p.y + k.lookUp, p.z + c * 30];
-  return { eye, look, fov: k.fov, map: !!s.map, places: PLACES.length };
+  const look = [p.x + sn * 30, p.y + k.lookUp, p.z + c * 30];
+  return { eye, look, fov: k.fov, roll: k.roll || 0, map: !!s.map };
 }

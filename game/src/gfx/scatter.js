@@ -23,9 +23,11 @@ export function scatterMeshes() {
 export function scatterInstances(T, seed = 5) {
   const rng = makeRng(seed), out = { pine: [], oak: [], birch: [], rock: [], gorse: [], reeds: [] };
   const clear = (x, z) => PLACES.every((p) => Math.hypot(p.x - x, p.z - z) > (p.kind === 'village' ? 85 : 26));
+  // each region's woods have their own cast: green oaks on the commons, rusting birch on the moor, blue pines by the tarns
+  const TINT = { commons: [1, 1, 0.95], fen: [1.05, 1.02, 0.75], downs: [1.08, 1.05, 0.85], bracken: [1.35, 0.92, 0.55], tarns: [0.78, 0.95, 1.05], fells: [0.9, 0.94, 0.9] };
   const add = (kind, x, z, s, sway, sink = 0.2) => {
-    const v = 0.85 + rng() * 0.3;
-    out[kind].push(x, T.heightAt(x, z) - sink * s, z, rng() * 6.28, s, v, v, v, sway, 0, 0, 0);
+    const v = 0.85 + rng() * 0.3, t = kind === 'rock' ? [1, 1, 1] : TINT[REGIONS[T.regionAt(x, z)].id];
+    out[kind].push(x, T.heightAt(x, z) - sink * s, z, rng() * 6.28, s, v * t[0], v * t[1], v * t[2], sway, 0, 0, 0);
   };
   for (let n = 0; n < 60000; n++) {
     const x = 40 + rng() * 1968, z = 40 + rng() * 1968;
@@ -62,7 +64,7 @@ export function grassAround(T, cx, cz, radius = 42) {
     let s = (0.2 + jz * 0.2) * (0.55 + 1.1 * tall), c = [col[0] * 1.15, col[1] * 1.15, col[2]];
     const d = Math.max(0, Math.min(1, (dry - 0.45) * 2.5)) * 0.6;
     c = c.map((v, n) => v + ([0.86, 0.76, 0.44][n] - v) * d);
-    if (heath > 0.62) { c = [0.5, 0.3, 0.42].map((v) => v * (0.85 + k * 0.4)); s *= 0.65; }
+    if (heath > 0.68) { c = [0.5, 0.3, 0.42].map((v) => v * (0.85 + k * 0.4)); s *= 0.65; }
     if (k < 0.035) { c = FLOWERS[Math.floor(jx * 4)]; s = 0.17 + jz * 0.06; } else if (k > 0.985) stones.push(x + 0.4, y - 0.05, z, jx * 6.28, 0.12 + jz * 0.2, 1, 1, 1, 0, 0, 0, 0);
     out.push(x, y - 0.05, z, jx * 6.28, s, c[0], c[1], c[2], 0, 0, 0, 0);
   }

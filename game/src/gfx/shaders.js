@@ -18,9 +18,9 @@ float unseen(vec2 xz) { return (1.0 - smoothstep(0.25, 0.85, texture(uMist, xz /
 // stands low behind it, while tall landmarks and far hills rise above it
 float mistAlong(vec3 wp) {
   vec3 d = wp - uCam; float m = 0.0;
-  for (int i = 0; i < 12; i++) { float t = (float(i) + 0.5) / 12.0; vec3 p = uCam + d * t;
-    m += unseen(p.xz) * (1.0 - smoothstep(6.0, 22.0, p.y - texture(uHeight, p.xz / 2048.0).r)); }
-  return 1.0 - exp(-m / 12.0 * length(d) / 70.0);
+  for (int i = 0; i < 6; i++) { float t = (float(i) + 0.5) / 6.0; vec3 p = uCam + d * t;
+    m += unseen(p.xz) * (1.0 - smoothstep(6.0, 22.0, p.y - texture(uHeight, p.xz / 2048.0).r)) * (1.0 - 0.8 * smoothstep(600.0, 1500.0, length(d) * t)); }
+  return 1.0 - exp(-m / 6.0 * length(d) / 70.0);
 }
 vec3 mistColor() { return mix(uFogCol, vec3(0.93, 0.94, 0.96), 0.55) * (0.35 + 0.65 * (1.0 - uNight)) + vec3(0.03, 0.04, 0.07) * uNight; }
 vec3 light(vec3 col, vec3 n) {
@@ -55,17 +55,27 @@ void main() {
   vec2 uv = vPos.xz / 2048.0;
   float n1 = vnoise(vPos.xz * 0.35), n2 = vnoise(vPos.xz * 0.05);
   vec3 base = vCol.rgb * (0.88 + 0.2 * n2 + 0.08 * n1);
-  // grass → bent → earth → road with ruts and stones
-  float w = texture(uWear, uv).r, n3 = vnoise(vPos.xz * 1.7), grain = n1 * 0.6 + n3 * 0.4;
-  vec2 e = vec2(1.0 / 1024.0, 0.0);
-  float edge = abs(texture(uWear, uv + e.xy).r - texture(uWear, uv - e.xy).r) + abs(texture(uWear, uv + e.yx).r - texture(uWear, uv - e.yx).r);
+  // grass → bent → earth → road; on worn ground, the road's direction from the wear's curvature in four
+  // directions (a doubled-angle average) lays ruts along it, and the busiest wear nearby hides bent grass by roads
+  float w = texture(uWear, uv).r, n3 = vnoise(vPos.xz * 1.7), n4 = vnoise(vPos.xz * 4.3), grain = n1 * 0.6 + n3 * 0.4;
+  vec2 ori = vec2(0.0), across = vec2(1.0, 0.0); float near = w;
+  if (w > 0.02) {
+    for (int k = 0; k < 4; k++) {
+      float a = float(k) * 0.7854, wa = texture(uWear, uv + vec2(cos(a), sin(a)) * 0.004).r, wb = texture(uWear, uv - vec2(cos(a), sin(a)) * 0.004).r;
+      near = max(near, max(wa, wb)); ori += max(0.0, 2.0 * w - wa - wb) * vec2(cos(2.0 * a), sin(2.0 * a));
+    }
+    float th = atan(ori.y, ori.x) * 0.5; across = vec2(cos(th), sin(th));
+  }
+  float edge = length(vec2(dFdx(w), dFdy(w))) / max(length(fwidth(vPos.xz)), 0.01) * 2.0;
   vec3 bent = mix(base, vec3(0.84, 0.78, 0.5), 0.45) * (0.97 + 0.12 * n3);
-  vec3 earth = vec3(0.38, 0.28, 0.18) * (0.85 + 0.3 * grain);
-  vec3 road = mix(vec3(0.74, 0.67, 0.52), vec3(0.88, 0.82, 0.68), grain) * (1.0 - 0.2 * smoothstep(0.02, 0.09, edge));
-  road = mix(road, vec3(0.56, 0.55, 0.52), step(0.9, hash(floor(vPos.xz * 2.5))) * 0.7);
-  vec3 c = mix(base, bent, smoothstep(0.03, 0.22, w + (n3 - 0.5) * 0.08));
-  c = mix(c, earth, smoothstep(0.16, 0.45, w + (grain - 0.5) * 0.2));
-  c = mix(c, road, smoothstep(0.5, 0.95, w + (grain - 0.5) * 0.18) * (1.0 - vCol.a * 0.5));
+  vec3 earth = vec3(0.4, 0.3, 0.2) * (0.8 + 0.35 * grain);
+  float rut = smoothstep(0.58, 0.85, vnoise(vec2(dot(vPos.xz, vec2(-across.y, across.x)) * 0.1, dot(vPos.xz, across) * 1.5)));
+  vec3 road = mix(vec3(0.7, 0.63, 0.49), vec3(0.86, 0.8, 0.66), grain) * (1.0 - 0.24 * rut) * (1.0 - 0.18 * smoothstep(0.03, 0.12, edge));
+  vec2 sc = vPos.xz * 2.6, sf = fract(sc) - 0.5;
+  road = mix(road, vec3(0.58, 0.57, 0.53) * (0.85 + 0.4 * sf.y), step(0.93, hash(floor(sc))) * (1.0 - smoothstep(0.2, 0.36, length(sf))));
+  vec3 c = mix(base, bent, smoothstep(0.03, 0.22, w + (n3 - 0.5) * 0.08) * (1.0 - smoothstep(0.35, 0.7, near)));
+  c = mix(c, earth, smoothstep(0.16, 0.45, w + (grain - 0.5) * 0.2 + (n4 - 0.5) * 0.22));
+  c = mix(c, road, smoothstep(0.5, 0.9, w + (grain - 0.5) * 0.14 + (n4 - 0.5) * 0.16) * (1.0 - vCol.a * 0.5));
   // boot prints pressed into bent grass and soft earth
   vec2 pc = vPos.xz * 2.4, pf = fract(pc) - 0.5;
   float print = step(0.8, hash(floor(pc) + 3.1)) * (1.0 - smoothstep(0.16, 0.3, length(pf * vec2(1.0, 0.55))));
@@ -104,7 +114,8 @@ const GRASS_VS = `${COMMON}
 in vec3 aPos; in vec4 aCol, aInst, aInst2; uniform vec3 uPlayer;
 out vec3 vPos, vCol; out float vFade;
 void main() {
-  float keep = 1.0 - smoothstep(0.06, 0.4, texture(uWear, aInst.xz / 2048.0).r);
+  // tufts give way unevenly, so grass breaks the edge of a path
+  float keep = 1.0 - smoothstep(0.08, 0.6, texture(uWear, aInst.xz / 2048.0).r + (hash(aInst.xz) - 0.5) * 0.35);
   float press = smoothstep(1.8, 0.4, length(aInst.xz - uPlayer.xz));
   float h = aPos.y * aInst2.x * keep * (1.0 - 0.7 * press);
   float c = cos(aInst.w), s = sin(aInst.w);
@@ -152,7 +163,9 @@ void main() {
   vec3 c = mix(uHorizon, uZenith, pow(clamp(t, 0.0, 1.0), 0.55));
   c = mix(c, uFogCol, smoothstep(0.12, -0.02, t));
   float sd = max(dot(dir, uSun), 0.0);
-  c += uSunCol * (pow(sd, 900.0) * 9.0 + pow(sd, 12.0) * 0.35 + pow(sd, 3.0) * 0.12 * uDusk);
+  c += uSunCol * (pow(sd, 2600.0) * 9.0 + pow(sd, 12.0) * 0.35 + pow(sd, 3.0) * 0.12 * uDusk);
+  // at night the light comes from the moon: a pale disc with a soft ring
+  c += vec3(0.85, 0.9, 1.0) * uNight * (smoothstep(0.99955, 0.9997, sd) * 1.6 + pow(sd, 220.0) * 0.12);
   if (t > 0.0) {
     vec2 uv = dir.xz / (t + 0.12) * 1.3 + vec2(uTime * 0.004, uTime * 0.0015);
     float cl = fbm(uv * 1.6);

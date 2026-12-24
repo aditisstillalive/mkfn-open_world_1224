@@ -22,7 +22,7 @@ export function createRenderer(canvas, g) {
     gl.useProgram(P[k].p); gl.uniform1i(P[k].u.uMist, 1); gl.uniform1i(P[k].u.uHeight, 2);
   }
   const T = g.terrain, sm = scatterMeshes(), si = scatterInstances(T);
-  const R = { gl, P, canvas, stats: { tris: 0, draws: 0 }, places: {}, bridges: {}, markets: {}, curios: {}, lampKey: '', grassAt: [-1e9, -1e9] };
+  const R = { gl, P, canvas, stats: { tris: 0, draws: 0 }, places: {}, cairnAt: {}, bridges: {}, markets: {}, curios: {}, lampKey: '', grassAt: [-1e9, -1e9] };
   R.terrain = buildTerrainMesh(gl, T);
   R.water = makeMesh(gl, buildWaterData(T, TARNS));
   R.wearTex = makeByteTexture(gl, WEAR_RES, g.wear.grid);
@@ -35,6 +35,8 @@ export function createRenderer(canvas, g) {
   R.scatter = Object.keys(si).map((k) => { const m = makeMesh(gl, sm[k]); setInstances(gl, m, si[k]); return m; });
   R.scatterCount = Object.values(si).reduce((n, a) => n + a.length / 12, 0);
   R.tuft = makeMesh(gl, sm.tuft); R.stone = makeMesh(gl, sm.rock);
+  R.spray = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.86, 0.93, 0.98], 5, 0.7).data());
+  R.dust = makeMesh(gl, new MeshBuilder().sphere(0, 0, 0, 1, [0.78, 0.68, 0.52], 5, 0.75).data());
   const upload = (fig) => ({ ...fig, parts: fig.parts.map((p) => ({ ...p, m: makeMesh(gl, p.mesh) })) });
   R.hero = upload(buildPerson(HERO)); R.pony = upload(buildPony()); R.sheep = upload(buildSheep()); R.oxcart = upload(buildOxCart());
   R.folk = Object.fromEntries(FOLK.map((f) => [f.id, upload(buildPerson(f))]));
@@ -71,7 +73,11 @@ export function drawFrame(R, g, cam, w, h) {
   const { gl, P } = R, L = g.light, T = g.terrain, links = Object.values(g.S.links);
   if (R.canvas.width !== w || R.canvas.height !== h) { R.canvas.width = w; R.canvas.height = h; }
   gl.viewport(0, 0, w, h);
-  const vp = mat4.mul(mat4.perspective(cam.fov, w / h, 0.4, 4200), mat4.lookAt(cam.eye, cam.look)), inFrustum = frustumPlanes(vp);
+  // the camera's axes (rolled by cam.roll when it leans into a gallop); the sky's view rays are built from them
+  const f = cam.look.map((v, i) => v - cam.eye[i]), fl = Math.hypot(...f), ty = Math.tan(cam.fov / 2), cr = Math.cos(cam.roll || 0), sr = Math.sin(cam.roll || 0);
+  const fw = f.map((v) => v / fl), rl = Math.hypot(fw[0], fw[2]), rh = [-fw[2] / rl, 0, fw[0] / rl], uh = [rh[1] * fw[2] - rh[2] * fw[1], rh[2] * fw[0] - rh[0] * fw[2], rh[0] * fw[1] - rh[1] * fw[0]];
+  const rt = rh.map((v, i) => v * cr - uh[i] * sr), up = uh.map((v, i) => v * cr + rh[i] * sr);
+  const vp = mat4.mul(mat4.perspective(cam.fov, w / h, 0.4, 4200), mat4.lookAt(cam.eye, cam.look, [rh[0] * sr, cr, rh[2] * sr])), inFrustum = frustumPlanes(vp);
   R.stats.draws = 0;
   // only the worn rectangle since last frame is re-sent
   const d = g.wear.dirty;
@@ -88,9 +94,6 @@ export function drawFrame(R, g, cam, w, h) {
   };
   gl.clearColor(...L.fogColor, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
   gl.depthMask(false);
-  // the sky's view rays from the camera's own axes, scaled to the field of view
-  const f = cam.look.map((v, i) => v - cam.eye[i]), fl = Math.hypot(...f), ty = Math.tan(cam.fov / 2);
-  const fw = f.map((v) => v / fl), rl = Math.hypot(fw[0], fw[2]), rt = [-fw[2] / rl, 0, fw[0] / rl], up = [rt[1] * fw[2] - rt[2] * fw[1], rt[2] * fw[0] - rt[0] * fw[2], rt[0] * fw[1] - rt[1] * fw[0]];
   common(P.sky, { uFwd: fw, uRight: rt.map((v) => v * ty * w / h), uUp: up.map((v) => v * ty), uZenith: L.zenith, uHorizon: L.horizon, uCloud: L.cloud, uDusk: L.dusk });
   drawMesh(gl, R.sky); gl.depthMask(true);
   common(P.terrain);
@@ -137,7 +140,12 @@ export function drawFrame(R, g, cam, w, h) {
     if (inFrustum(pl.x, ground + 10 * sc, pl.z, 60 * sc)) draw(pm.m, mat4.trs(pl.x, ground, pl.z, 0, 0, sc), ground, mist);
     for (const q of pm.glow) addGlow(pl.x + q[0] * sc, ground + q[1] * sc, pl.z + q[2] * sc, q[3], q[4], q[5], q[6] * sc);
     if (pl.kind === 'windmill') draw(R.sails, mat4.trs(pl.x, ground + 12.9 * sc, pl.z + 3.75 * sc, 0, 0, sc, g.time * 0.7), ground, mist);
-    const cx = pl.x + (village ? 0 : 9 * sc), cz = pl.z + (village ? 12 : 9 * sc);
+    // a landmark's cairn stands on its side toward the nearest village, where the look-out faces
+    const [cx, cz] = R.cairnAt[pl.id] ||= village ? [pl.x, pl.z + 12] : (() => {
+      const v = PLACES.filter((q) => q.kind === 'village').sort((a, b) => Math.hypot(a.x - pl.x, a.z - pl.z) - Math.hypot(b.x - pl.x, b.z - pl.z))[0], l = Math.hypot(v.x - pl.x, v.z - pl.z);
+      const r = (pl.kind === 'stones' ? 16 : 9) * sc;
+      return [pl.x + (v.x - pl.x) / l * r, pl.z + (v.z - pl.z) / l * r];
+    })();
     if (g.S.visited[pl.id]) draw(R.cairns[Math.min(CAIRN_STONES, g.S.cairns[pl.id] || 0)], mat4.trs(cx, T.heightAt(cx, cz), cz, 0.4), ground);
     if (g.S.markets[pl.id]) {
       R.markets[pl.id] ||= makeMesh(gl, buildMarket(pl.region));
@@ -173,6 +181,16 @@ export function drawFrame(R, g, cam, w, h) {
   for (const v of g.villagers) figure(R.folk[v.type.id], v.x, T.heightAt(v.x, v.z), v.z, v.heading + Math.sin(g.time * 0.3 + v.x) * 0.6, g.time * 1.5, 0.15);
   const q = p.pony;
   figure(R.pony, q.x, q.y, q.z, q.heading, q.stride * 1.15, Math.min(1, q.speed / 4));
+  // a fast pony throws spray in water and dust from worn ground: low-poly puffs that rise and shrink behind it
+  const wet = T.waterDepthAt(q.x, q.z) > 0.05;
+  if (q.speed > 4 && (wet || g.wear.at(q.x, q.z) > 90)) {
+    const sh = Math.sin(q.heading), ch = Math.cos(q.heading), y0 = wet ? T.waterLevelAt(q.x, q.z) : q.y;
+    for (let i = 0; i < 16; i++) {
+      const ph = (g.time * 1.6 + i / 16) % 1, side = (((i * 7) % 16) / 16 - 0.5) * 1.6, back = (i % 2 ? 0.7 : -0.6) + ph * (wet ? 1.2 : 2.6);
+      const s = (wet ? 0.15 : 0.3 + ph * 0.45) * (1 - ph * 0.7), y = y0 + (wet ? Math.sin(ph * Math.PI) * 1.1 : 0.2 + ph * 0.7);
+      draw(wet ? R.spray : R.dust, mat4.trs(q.x - sh * back + ch * side, y, q.z - ch * back - sh * side, i, 0, s), y);
+    }
+  }
   if (p.mounted) figure(R.hero, p.x, p.y + 0.62, p.z, p.heading, 0, 0, { legL: -1.25, legR: -1.25, armL: -0.5, armR: -0.5 });
   else figure(R.hero, p.x, p.y, p.z, p.heading, p.stride * 2.3, Math.min(1, p.speed / 3.5) * (p.gait === 'run' ? 1.3 : 1));
   gl.enable(gl.BLEND); gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);

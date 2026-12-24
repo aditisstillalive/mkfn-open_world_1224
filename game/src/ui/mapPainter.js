@@ -76,7 +76,7 @@ export function drawMapMarks(ctx, g, ox, oy, scale, opts = {}) {
   if (opts.labels) for (const big of [true, false]) for (const p of PLACES) {
     if ((p.kind === 'village') !== big || !(opts.all || g.S.visited[p.id] || g.fog.at(p.x, p.z) > 0.4)) continue;
     const d = Math.max(11, S(40));
-    ctx.font = `${big ? 'bold ' : 'italic '}${Math.max(9, S(big ? 26 : 21))}px Georgia, serif`;
+    ctx.font = `${big ? 'bold ' : 'italic '}${Math.max(11, S(big ? 32 : 25))}px Georgia, serif`;
     ctx.fillStyle = g.S.visited[p.id] ? '#3a2412' : 'rgba(58,36,18,0.7)';
     const side = ctx.measureText(p.name).width / 2 + d * 0.7;
     place(p.name, ox + S(p.x), oy + S(p.z), [[0, d], [0, -d], [side, 0], [-side, 0]], big);

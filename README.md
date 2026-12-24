@@ -21,6 +21,8 @@ F ride Burr the pony (or whistle for him) · hold E beside a place to stack its 
 - 6 regions, 30 places (6 villages, 24 landmarks of 14 kinds), the Wend (2 fords) and the Skell (bridge only).
 - Ground that wears: grass → trodden → path → road, from your feet, Burr's hooves and every traveller.
 - Mist over everything you have not seen; climbing widens your view; a finished cairn clears its hill for good.
+- A finished cairn gives a short look-out: the camera rises over the hill and turns to the roads below.
+- Travellers you pass say what they carry and where to; each region names itself as you cross into it.
 - Paths that join two places become links: 10 traveller types walk them, busy village roads get lamps, a
   village with two roads raises a market, a road that meets the water gets a bridge that opens the fells.
 - Route choice: slope, bog, fords, rain (fords run deep, bog softens) and worn road all change your pace.
