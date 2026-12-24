@@ -1,5 +1,4 @@
-// What the ground does to a traveller: slope, bog, fords, worn road and rain each change the pace, so one line
-// across the upland is better than another. Pure rules, shared by the player, the pony and the tests.
+// What the ground does to a traveller's pace: slope, bog, fords, worn road and rain.
 import { WADE_DEPTH } from '../data/places.js';
 
 export const GAIT = {
@@ -9,15 +8,11 @@ export const GAIT = {
   gallop: { speed: 15, accel: 1.6, turn: 2.0, climb: 6.5, bog: 0.82, road: 0.8, maxGrade: 0.62 },
 };
 
-/**
- * The pace factor (0 = cannot go) and stamina cost per second of moving from (x,z) a metre along (dx,dz).
- * `world` gives terrain, wear and bridges; `rain` in 0..1 deepens fords and softens bogs.
- */
+/** Pace factor, stamina cost and label for moving from (x,z) along (dx,dz). */
 export function groundAt(world, x, z, dx, dz, gaitName, rain = 0) {
   const T = world.terrain, g = GAIT[gaitName];
-  const bridge = world.bridgeAt ? world.bridgeAt(x + dx, z + dz) : null;
-  const h0 = T.heightAt(x, z), h1 = bridge ? bridge.deck : T.heightAt(x + dx, z + dz);
-  const grade = (h1 - h0) / Math.max(0.01, Math.hypot(dx, dz));
+  const bridge = world.bridgeAt?.(x + dx, z + dz);
+  const grade = ((bridge ? bridge.deck : T.heightAt(x + dx, z + dz)) - T.heightAt(x, z)) / Math.max(0.01, Math.hypot(dx, dz));
   const out = { factor: 1, cost: 0, label: 'grass', grade, blocked: false };
   if (bridge) { out.label = 'bridge'; out.factor = 1 + g.road; return out; }
   if (grade > g.maxGrade) { out.blocked = true; out.label = gaitName === 'pony' || gaitName === 'gallop' ? 'too steep for the pony' : 'crag'; return out; }
@@ -33,4 +28,3 @@ export function groundAt(world, x, z, dx, dz, gaitName, rain = 0) {
   out.factor *= 1 + g.road * w;
   return out;
 }
-

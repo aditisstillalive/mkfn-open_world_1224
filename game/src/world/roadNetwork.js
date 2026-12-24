@@ -1,5 +1,4 @@
-// Which places your trodden ground joins: one flood from every reached place over the 8 m walked grid gives each
-// walked cell to its nearest place; two places are directly linked where their territories touch.
+// Which places your trodden ground joins: a flood over the walked grid; touching territories link.
 import { WORLD_SIZE } from '../data/places.js';
 
 export const NET_RES = 256;
@@ -9,24 +8,28 @@ const N = NET_RES, NN = N * N;
 export const cellOf = (v) => Math.max(0, Math.min(N - 1, Math.floor(v / NET_CELL)));
 export const cellCentre = (c) => (c + 0.5) * NET_CELL;
 
-/** Scratch arrays for floods, made once and reused. */
 export function makeFloodScratch() {
   return { owner: new Int16Array(NN), parent: new Int32Array(NN), dist: new Int32Array(NN), queue: new Int32Array(NN) };
 }
 
-/** Flood walked (or extra) cells from every seed {x, z, r} at once; fills F.owner (-1 none), parent, dist. */
+/** fn(i, j) for each cell within r of (x,z), until it returns true. */
+function cellsNear(x, z, r, fn) {
+  const rc = Math.ceil(r / NET_CELL), ci = cellOf(x), cj = cellOf(z);
+  for (let j = Math.max(0, cj - rc); j <= Math.min(N - 1, cj + rc); j++) for (let i = Math.max(0, ci - rc); i <= Math.min(N - 1, ci + rc); i++) {
+    if (Math.hypot(cellCentre(i) - x, cellCentre(j) - z) <= r && fn(i, j)) return true;
+  }
+  return false;
+}
+
+/** Flood walked (or extra) cells from all seeds {x, z, r} into F.owner, parent, dist. */
 export function floodTerritories(walked, extra, seeds, F) {
   const { owner, parent, dist, queue } = F;
   owner.fill(-1);
   let head = 0, tail = 0;
-  seeds.forEach((s, id) => {
-    const rc = Math.ceil(s.r / NET_CELL), ci = cellOf(s.x), cj = cellOf(s.z);
-    for (let j = Math.max(0, cj - rc); j <= Math.min(N - 1, cj + rc); j++) for (let i = Math.max(0, ci - rc); i <= Math.min(N - 1, ci + rc); i++) {
-      const k = j * N + i;
-      if (owner[k] !== -1 || Math.hypot(cellCentre(i) - s.x, cellCentre(j) - s.z) > s.r) continue;
-      owner[k] = id; parent[k] = k; dist[k] = 0; queue[tail++] = k;
-    }
-  });
+  seeds.forEach((s, id) => cellsNear(s.x, s.z, s.r, (i, j) => {
+    const k = j * N + i;
+    if (owner[k] === -1) { owner[k] = id; parent[k] = k; dist[k] = 0; queue[tail++] = k; }
+  }));
   while (head < tail) {
     const k = queue[head++], i = k % N, j = (k / N) | 0;
     for (let dj = -1; dj <= 1; dj++) for (let di = -1; di <= 1; di++) {
@@ -40,7 +43,7 @@ export function floodTerritories(walked, extra, seeds, F) {
   return F;
 }
 
-/** Where territories touch: for each pair of seeds, the touching edge with the shortest way between them. */
+/** Per touching pair of territories, the contact with the shortest way between seeds. */
 export function territoryContacts(F) {
   const { owner, dist } = F, best = new Map();
   for (let k = 0; k < NN; k++) {
@@ -60,29 +63,23 @@ export function territoryContacts(F) {
   return [...best.values()];
 }
 
-/** Cells from a seed's ground out to cell k, as world points. */
 function trail(parent, k) {
   const out = [];
   for (let guard = 0; guard < NN; guard++) { out.push([cellCentre(k % N), cellCentre((k / N) | 0)]); if (parent[k] === k) break; k = parent[k]; }
   return out;
 }
 
-/** The way between two touching territories: seed a → touching edge → seed b, smoothed. */
 export function contactPath(F, c) {
   return smoothPath([...trail(F.parent, c.ka).reverse(), ...trail(F.parent, c.kb)], 2);
 }
 
-/** Is a seed's territory present within r metres of (x,z)? Returns the owner id or -1. */
 export function ownerNear(F, x, z, r) {
-  const rc = Math.ceil(r / NET_CELL), ci = cellOf(x), cj = cellOf(z);
-  for (let j = Math.max(0, cj - rc); j <= Math.min(N - 1, cj + rc); j++) for (let i = Math.max(0, ci - rc); i <= Math.min(N - 1, ci + rc); i++) {
-    const o = F.owner[j * N + i];
-    if (o >= 0 && Math.hypot(cellCentre(i) - x, cellCentre(j) - z) <= r) return o;
-  }
-  return -1;
+  let o = -1;
+  cellsNear(x, z, r, (i, j) => (o = F.owner[j * N + i]) >= 0);
+  return o;
 }
 
-export function smoothPath(pts, passes) {
+function smoothPath(pts, passes) {
   let p = pts;
   for (let s = 0; s < passes; s++) p = p.map((v, i) => (i === 0 || i === p.length - 1 ? v
     : [(p[i - 1][0] + v[0] * 2 + p[i + 1][0]) / 4, (p[i - 1][1] + v[1] * 2 + p[i + 1][1]) / 4]));
@@ -91,7 +88,7 @@ export function smoothPath(pts, passes) {
 
 export const pathLength = (p) => { let l = 0; for (let i = 1; i < p.length; i++) l += Math.hypot(p[i][0] - p[i - 1][0], p[i][1] - p[i - 1][1]); return l; };
 
-/** Places joined through the link graph (any chain of direct links). */
+/** (a, b) => are a and b joined by any chain of links? */
 export function linkedGroups(links) {
   const up = {};
   const find = (x) => { while (up[x] && up[x] !== x) x = up[x] = up[up[x]] || up[x]; return x; };

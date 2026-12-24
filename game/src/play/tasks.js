@@ -1,13 +1,11 @@
-// The task book, generated from place data: reach each landmark, raise each cairn, join villages by paths,
-// carry each village's goods to the one that wants them, bring roads to bridge sites, find curios, grow markets.
+// The task book, generated from place data.
 import { PLACES, REGIONS, BRIDGE_SITES, placeById } from '../data/places.js';
 import { GOODS } from '../data/folk.js';
 import { CAIRN_STONES } from '../world/settlements.js';
 import { CURIOS_PER_REGION } from '../world/curios.js';
 
 export function buildTasks() {
-  const tasks = [];
-  const villages = PLACES.filter((p) => p.kind === 'village');
+  const tasks = [], villages = PLACES.filter((p) => p.kind === 'village'), curios = Math.ceil(CURIOS_PER_REGION / 2);
   for (const p of PLACES) if (p.kind !== 'village')
     tasks.push({ id: `reach:${p.id}`, kind: 'reach', text: `Reach ${p.name}`, x: p.x, z: p.z, done: (g) => !!g.S.visited[p.id] });
   for (const p of PLACES)
@@ -29,38 +27,36 @@ export function buildTasks() {
   for (const v of villages)
     tasks.push({ id: `market:${v.id}`, kind: 'market', text: `Join ${v.name} by two roads to raise a market`, x: v.x, z: v.z, done: (g) => !!g.S.markets[v.id] });
   for (const r of REGIONS)
-    tasks.push({ id: `curio:${r.id}`, kind: 'curio', text: `Find ${Math.ceil(CURIOS_PER_REGION / 2)} curios in ${r.name}`, x: r.x, z: r.z,
-      done: (g) => g.curios.filter((c) => c.region === r.id && g.found[c.id]).length >= Math.ceil(CURIOS_PER_REGION / 2) });
+    tasks.push({ id: `curio:${r.id}`, kind: 'curio', text: `Find ${curios} curios in ${r.name}`, x: r.x, z: r.z,
+      done: (g) => g.curios.filter((c) => c.region === r.id && g.found[c.id]).length >= curios });
   return tasks;
 }
 
-/** Tick the book: mark finished tasks, return the newly finished ones. */
 export function updateTasks(tasks, g) {
   const fresh = [];
   for (const t of tasks) if (!g.taskDone[t.id] && t.done(g)) { g.taskDone[t.id] = true; fresh.push(t); }
   return fresh;
 }
 
-/** The task to show: the tracked one if still open, else the nearest open one you can act on now. */
+/** The tracked task if open, else the nearest open one (weighted by kind). */
 export function currentTask(tasks, g) {
   const tracked = tasks.find((t) => t.id === g.tracked && !g.taskDone[t.id]);
   if (tracked) return tracked;
   let best = null, bd = 1e9;
+  const pr = { cairn: 0.4, carry: 0.7, link: 0.8, bridge: 0.9, reach: 1, market: 1.2, curio: 1.6 };
   for (const t of tasks) {
     if (g.taskDone[t.id] || (t.needs && !g.taskDone[t.needs])) continue;
-    const pr = { cairn: 0.4, carry: 0.7, link: 0.8, bridge: 0.9, reach: 1, market: 1.2, curio: 1.6 }[t.kind];
-    const d = Math.hypot(t.x - g.player.x, t.z - g.player.z) * pr;
+    const d = Math.hypot(t.x - g.player.x, t.z - g.player.z) * pr[t.kind];
     if (d < bd) { bd = d; best = t; }
   }
   return best;
 }
 
-/** While goods are carried, the carry task points at the village that wants them. */
 export function aimCarry(tasks, p) {
   for (const t of tasks) if (t.kind === 'carry') { const v = placeById(t.from === p.carrying ? t.to : t.from); t.x = v.x; t.z = v.z; }
 }
 
-/** Goods: standing in a village with an open carry task picks them up; reaching the buyer delivers them. */
+/** Pick up goods in a village with an open carry task; deliver them at the buyer. */
 export function updateCarrying(tasks, g) {
   const p = g.player;
   if (!p.carrying) {

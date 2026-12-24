@@ -1,7 +1,6 @@
-// Column-major 4x4 matrices for the camera and every drawn part, written out by hand (no math library).
+// Column-major 4x4 matrices for the camera and every drawn part.
 
 export const mat4 = {
-  ident: () => new Float32Array([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1]),
   perspective(fovy, aspect, near, far) {
     const f = 1 / Math.tan(fovy / 2), nf = 1 / (near - far), o = new Float32Array(16);
     o[0] = f / aspect; o[5] = f; o[10] = (far + near) * nf; o[11] = -1; o[14] = 2 * far * near * nf;
@@ -24,10 +23,9 @@ export const mat4 = {
     }
     return o;
   },
-  /** Translate, then turn about Y, then about X, then scale: the one transform every model part needs. */
+  /** Translate, rotate Ry * Rx * Rz, then scale. */
   trs(x, y, z, ry = 0, rx = 0, s = 1, rz = 0) {
     const cy = Math.cos(ry), sy = Math.sin(ry), cx = Math.cos(rx), sx = Math.sin(rx), cz = Math.cos(rz), sz = Math.sin(rz);
-    // R = Ry * Rx * Rz
     const m00 = cy * cz + sy * sx * sz, m01 = -cy * sz + sy * sx * cz, m02 = sy * cx;
     const m10 = cx * sz, m11 = cx * cz, m12 = -sx;
     const m20 = -sy * cz + cy * sx * sz, m21 = sy * sz + cy * sx * cz, m22 = cy * cx;

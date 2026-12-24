@@ -1,4 +1,4 @@
-// Seeded randomness and smooth 2D value noise: every place, tree and hill comes from these, so a seed is a world.
+// Seeded randomness, smooth 2D value noise and small numeric helpers.
 
 export function makeRng(seed) {
   let a = seed >>> 0 || 1;
@@ -10,7 +10,6 @@ export function makeRng(seed) {
     return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
   };
   next.range = (lo, hi) => lo + (hi - lo) * next();
-  next.int = (lo, hi) => Math.floor(lo + (hi - lo + 1) * next());
   next.pick = (arr) => arr[Math.floor(next() * arr.length)];
   return next;
 }
@@ -28,10 +27,10 @@ export function valueNoise(x, z, seed = 0) {
   const fx = fade(x - ix), fz = fade(z - iz);
   const a = hash2(ix, iz, seed), b = hash2(ix + 1, iz, seed);
   const c = hash2(ix, iz + 1, seed), d = hash2(ix + 1, iz + 1, seed);
-  return (a + (b - a) * fx) + ((c + (d - c) * fx) - (a + (b - a) * fx)) * fz;
+  const ab = a + (b - a) * fx;
+  return ab + ((c + (d - c) * fx) - ab) * fz;
 }
 
-/** Fractal noise in [0,1): `oct` octaves of value noise, each twice as fine and half as strong. */
 export function fbm(x, z, oct = 5, seed = 0) {
   let sum = 0, amp = 0.5, norm = 0, f = 1;
   for (let i = 0; i < oct; i++) {
@@ -41,7 +40,7 @@ export function fbm(x, z, oct = 5, seed = 0) {
   return sum / norm;
 }
 
-/** Ridged noise for crags and fells: sharp crests where plain noise has smooth tops. */
+/** Ridged noise: sharp crests for crags. */
 export function ridged(x, z, oct = 4, seed = 0) {
   let sum = 0, amp = 0.5, norm = 0, f = 1;
   for (let i = 0; i < oct; i++) {
@@ -54,3 +53,5 @@ export function ridged(x, z, oct = 4, seed = 0) {
 export const clamp = (v, lo, hi) => (v < lo ? lo : v > hi ? hi : v);
 export const lerp = (a, b, t) => a + (b - a) * t;
 export const smooth = (e0, e1, v) => { const t = clamp((v - e0) / (e1 - e0), 0, 1); return t * t * (3 - 2 * t); };
+export const ease = (v, t, r, dt) => v + (t - v) * (1 - Math.exp(-r * dt));
+export const wrapAngle = (a) => { while (a > Math.PI) a -= Math.PI * 2; while (a < -Math.PI) a += Math.PI * 2; return a; };

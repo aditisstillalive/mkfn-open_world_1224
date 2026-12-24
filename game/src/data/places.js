@@ -1,64 +1,66 @@
-// The upland as data: 6 regions, 30 places (6 villages, 24 landmarks), 2 rivers, fords and bridge sites.
-// Coordinates are metres on a 2048 m square; z grows southward, so the map's top is north.
+// The upland as data, in metres on a 2048 m square (z grows southward).
 
 export const WORLD_SIZE = 2048;
 
 // base: ground height; relief: hill height; rough: crag share; wet: bog share; trees: woodland share.
+const region = (id, name, x, z, base, relief, rough, wet, trees, grass, dry, blurb) => ({ id, name, x, z, base, relief, rough, wet, trees, grass, dry, blurb });
 export const REGIONS = [
-  { id: 'commons', name: 'The Low Commons', x: 1000, z: 1680, base: 34, relief: 38, rough: 0.1, wet: 0.08, trees: 0.35,
-    grass: [0.47, 0.62, 0.27], dry: [0.66, 0.66, 0.36], blurb: 'Soft meadows where you wake, with the village of Wendlow.' },
-  { id: 'fen', name: 'Sallow Fen', x: 1700, z: 1320, base: 10, relief: 9, rough: 0, wet: 0.7, trees: 0.2,
-    grass: [0.45, 0.55, 0.32], dry: [0.6, 0.58, 0.38], blurb: 'Reed beds and black bog; the short line is rarely the quick one.' },
-  { id: 'downs', name: 'Greywether Downs', x: 400, z: 1480, base: 60, relief: 75, rough: 0.15, wet: 0.02, trees: 0.12,
-    grass: [0.58, 0.66, 0.34], dry: [0.78, 0.76, 0.52], blurb: 'Bare chalk swells crowned with old stones.' },
-  { id: 'bracken', name: 'Brackenrise', x: 430, z: 760, base: 95, relief: 120, rough: 0.55, wet: 0.12, trees: 0.25,
-    grass: [0.5, 0.48, 0.28], dry: [0.62, 0.42, 0.26], blurb: 'Rust-red moor and broken crags above the Wend.' },
-  { id: 'tarns', name: 'The Tarnlands', x: 1580, z: 680, base: 70, relief: 70, rough: 0.25, wet: 0.2, trees: 0.45,
-    grass: [0.38, 0.55, 0.36], dry: [0.5, 0.6, 0.42], blurb: 'Pine knolls ringed by cold still lakes.' },
-  { id: 'fells', name: 'Highcairn Fells', x: 1000, z: 260, base: 180, relief: 175, rough: 0.5, wet: 0.05, trees: 0.08,
-    grass: [0.52, 0.56, 0.42], dry: [0.6, 0.6, 0.55], blurb: 'High grey fells past the Skell gorge, crowned by Highcairn.' },
+  region('commons', 'The Low Commons', 1000, 1680, 34, 38, 0.1, 0.08, 0.35, [0.47, 0.62, 0.27], [0.66, 0.66, 0.36],
+    'Soft meadows where you wake, with the village of Wendlow.'),
+  region('fen', 'Sallow Fen', 1700, 1320, 10, 9, 0, 0.7, 0.2, [0.45, 0.55, 0.32], [0.6, 0.58, 0.38],
+    'Reed beds and black bog; the short line is rarely the quick one.'),
+  region('downs', 'Greywether Downs', 400, 1480, 60, 75, 0.15, 0.02, 0.12, [0.58, 0.66, 0.34], [0.78, 0.76, 0.52],
+    'Bare chalk swells crowned with old stones.'),
+  region('bracken', 'Brackenrise', 430, 760, 95, 120, 0.55, 0.12, 0.25, [0.5, 0.48, 0.28], [0.62, 0.42, 0.26],
+    'Rust-red moor and broken crags above the Wend.'),
+  region('tarns', 'The Tarnlands', 1580, 680, 70, 70, 0.25, 0.2, 0.45, [0.38, 0.55, 0.36], [0.5, 0.6, 0.42],
+    'Pine knolls ringed by cold still lakes.'),
+  region('fells', 'Highcairn Fells', 1000, 260, 180, 175, 0.5, 0.05, 0.08, [0.52, 0.56, 0.42], [0.6, 0.6, 0.55],
+    'High grey fells past the Skell gorge, crowned by Highcairn.'),
 ];
 
-// kind picks the model in gfx/landmarkModels.js; height is how tall it stands, so far ones read on the horizon.
+// Places per region: [id, name, kind (picks the model), x, z, village gives, wants].
+const inRegion = (region, rows) => rows.map(([id, name, kind, x, z, gives, wants]) => ({ id, name, region, kind, x, z, ...(gives && { gives, wants }) }));
 export const PLACES = [
-  { id: 'wendlow', name: 'Wendlow', region: 'commons', kind: 'village', x: 1000, z: 1690, gives: 'bread', wants: 'reeds' },
-  { id: 'oldthorn', name: 'The Old Thorn', region: 'commons', kind: 'greattree', x: 1215, z: 1830 },
-  { id: 'millrise', name: "Miller's Rise", region: 'commons', kind: 'windmill', x: 800, z: 1560 },
-  { id: 'kettle', name: 'The Kettle Stones', region: 'commons', kind: 'stones', x: 1260, z: 1540 },
-  { id: 'hollowarch', name: 'Hollow Way Arch', region: 'commons', kind: 'arch', x: 840, z: 1880 },
-
-  { id: 'reedmere', name: 'Reedmere', region: 'fen', kind: 'village', x: 1720, z: 1380, gives: 'reeds', wants: 'chalk' },
-  { id: 'drownbell', name: 'The Drowned Bell', region: 'fen', kind: 'belltower', x: 1880, z: 1160 },
-  { id: 'heronpost', name: 'Heron Post', region: 'fen', kind: 'beacon', x: 1520, z: 1470 },
-  { id: 'eelweir', name: 'Eel Weir Hut', region: 'fen', kind: 'stilthut', x: 1910, z: 1560 },
-  { id: 'lanternmound', name: 'Lantern Mound', region: 'fen', kind: 'obelisk', x: 1600, z: 1200 },
-
-  { id: 'chalkcombe', name: 'Chalkcombe', region: 'downs', kind: 'village', x: 400, z: 1520, gives: 'chalk', wants: 'bread' },
-  { id: 'longbarrow', name: 'The Long Barrow', region: 'downs', kind: 'barrow', x: 220, z: 1310 },
-  { id: 'greywether', name: 'Greywether Ring', region: 'downs', kind: 'stones', x: 560, z: 1300 },
-  { id: 'signalhill', name: 'Signal Hill', region: 'downs', kind: 'beacon', x: 230, z: 1720 },
-  { id: 'lookout', name: "Shepherd's Lookout", region: 'downs', kind: 'tower', x: 590, z: 1760 },
-
-  { id: 'heatherbield', name: 'Heatherbield', region: 'bracken', kind: 'village', x: 470, z: 820, gives: 'peat', wants: 'fish' },
-  { id: 'cragarch', name: 'Crag Arch', region: 'bracken', kind: 'arch', x: 230, z: 640 },
-  { id: 'hermit', name: "Hermit's Shrine", region: 'bracken', kind: 'shrine', x: 640, z: 600 },
-  { id: 'moortower', name: 'Moor Tower', region: 'bracken', kind: 'tower', x: 260, z: 930 },
-  { id: 'peatmill', name: 'Peat Wheel', region: 'bracken', kind: 'windmill', x: 700, z: 900 },
-
-  { id: 'tarnby', name: 'Tarnby', region: 'tarns', kind: 'village', x: 1560, z: 740, gives: 'fish', wants: 'peat' },
-  { id: 'tarnlight', name: 'Tarn Light', region: 'tarns', kind: 'lighthouse', x: 1770, z: 560 },
-  { id: 'twinfirs', name: 'The Twin Firs', region: 'tarns', kind: 'greattree', x: 1330, z: 820 },
-  { id: 'otterstones', name: 'Otter Stones', region: 'tarns', kind: 'stones', x: 1830, z: 830 },
-  { id: 'fishershrine', name: "Fisher's Shrine", region: 'tarns', kind: 'shrine', x: 1380, z: 560 },
-
-  { id: 'scarhold', name: 'Scarhold', region: 'fells', kind: 'village', x: 990, z: 290, gives: 'wool', wants: 'fish' },
-  { id: 'highcairn', name: 'Highcairn', region: 'fells', kind: 'summit', x: 1010, z: 120 },
-  { id: 'skyfold', name: 'Skyfold Arch', region: 'fells', kind: 'arch', x: 730, z: 230 },
-  { id: 'oldwatch', name: 'The Old Watch', region: 'fells', kind: 'tower', x: 1280, z: 250 },
-  { id: 'frostneedle', name: 'Frost Needle', region: 'fells', kind: 'obelisk', x: 860, z: 440 },
+  ...inRegion('commons', [
+    ['wendlow', 'Wendlow', 'village', 1000, 1690, 'bread', 'reeds'],
+    ['oldthorn', 'The Old Thorn', 'greattree', 1215, 1830],
+    ['millrise', "Miller's Rise", 'windmill', 800, 1560],
+    ['kettle', 'The Kettle Stones', 'stones', 1260, 1540],
+    ['hollowarch', 'Hollow Way Arch', 'arch', 840, 1880]]),
+  ...inRegion('fen', [
+    ['reedmere', 'Reedmere', 'village', 1720, 1380, 'reeds', 'chalk'],
+    ['drownbell', 'The Drowned Bell', 'belltower', 1880, 1160],
+    ['heronpost', 'Heron Post', 'beacon', 1520, 1470],
+    ['eelweir', 'Eel Weir Hut', 'stilthut', 1910, 1560],
+    ['lanternmound', 'Lantern Mound', 'obelisk', 1600, 1200]]),
+  ...inRegion('downs', [
+    ['chalkcombe', 'Chalkcombe', 'village', 400, 1520, 'chalk', 'bread'],
+    ['longbarrow', 'The Long Barrow', 'barrow', 220, 1310],
+    ['greywether', 'Greywether Ring', 'stones', 560, 1300],
+    ['signalhill', 'Signal Hill', 'beacon', 230, 1720],
+    ['lookout', "Shepherd's Lookout", 'tower', 590, 1760]]),
+  ...inRegion('bracken', [
+    ['heatherbield', 'Heatherbield', 'village', 470, 820, 'peat', 'fish'],
+    ['cragarch', 'Crag Arch', 'arch', 230, 640],
+    ['hermit', "Hermit's Shrine", 'shrine', 640, 600],
+    ['moortower', 'Moor Tower', 'tower', 260, 930],
+    ['peatmill', 'Peat Wheel', 'windmill', 700, 900]]),
+  ...inRegion('tarns', [
+    ['tarnby', 'Tarnby', 'village', 1560, 740, 'fish', 'peat'],
+    ['tarnlight', 'Tarn Light', 'lighthouse', 1770, 560],
+    ['twinfirs', 'The Twin Firs', 'greattree', 1330, 820],
+    ['otterstones', 'Otter Stones', 'stones', 1830, 830],
+    ['fishershrine', "Fisher's Shrine", 'shrine', 1380, 560]]),
+  ...inRegion('fells', [
+    ['scarhold', 'Scarhold', 'village', 990, 290, 'wool', 'fish'],
+    ['highcairn', 'Highcairn', 'summit', 1010, 120],
+    ['skyfold', 'Skyfold Arch', 'arch', 730, 230],
+    ['oldwatch', 'The Old Watch', 'tower', 1280, 250],
+    ['frostneedle', 'Frost Needle', 'obelisk', 860, 440]]),
 ];
 
-// Rivers as centre lines with depth per point (m). Depth over WADE_DEPTH cannot be crossed on foot or by pony.
+// Rivers as centre lines with depth per point; deeper than WADE_DEPTH is impassable.
 export const WADE_DEPTH = 1.1;
 export const RIVERS = [
   { id: 'wend', name: 'The Wend', width: 22, valley: 130, pts: [
@@ -68,7 +70,7 @@ export const RIVERS = [
     [0, 430, 2.4], [300, 470, 2.4], [560, 520, 2.4], [800, 540, 2.6], [1000, 520, 2.8], [1200, 500, 2.6], [1420, 470, 2.4], [1700, 430, 2.4], [2048, 400, 2.4]] },
 ];
 
-// Fords are the shallow points (named for the map); bridges are raised by villagers once a road meets them.
+// Fords are the shallow points; bridges are raised once a road meets them.
 export const FORDS = [
   { id: 'stepford', name: 'Stepping Ford', x: 700, z: 1080 },
   { id: 'cressford', name: 'Cress Ford', x: 1165, z: 1053 },
@@ -79,7 +81,6 @@ export const BRIDGE_SITES = [
   { id: 'skellbridge', name: 'Skell Bridge', river: 'skell', x: 1000, z: 520, from: ['tarnby', 'heatherbield'] },
 ];
 
-// Tarns: still lakes, flat water with their bed carved below `level` metres above the ground they sit in.
 export const TARNS = [
   { x: 1700, z: 640, r: 70 }, { x: 1470, z: 640, r: 45 }, { x: 1660, z: 880, r: 55 }, { x: 1250, z: 680, r: 38 },
   { x: 1850, z: 1300, r: 60 }, { x: 1760, z: 1580, r: 40 },

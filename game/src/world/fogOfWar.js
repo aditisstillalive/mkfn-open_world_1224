@@ -1,5 +1,4 @@
-// The upland mist: a 256² grid (8 m cells) of what the player has seen. Walking clears a ring that widens
-// with altitude, so climbing is a way to scout; a raised cairn clears its whole hill for good.
+// The upland mist: a 256² grid (8 m cells) of what the player has seen.
 import { WORLD_SIZE } from '../data/places.js';
 
 export const FOG_RES = 256;
@@ -15,8 +14,7 @@ export function makeFog() {
     for (let j = j0; j <= j1; j++) for (let i = i0; i <= i1; i++) {
       const d = Math.hypot(i + 0.5 - cx, j + 0.5 - cz) / rc;
       if (d >= 1) continue;
-      const v = Math.min(255, Math.round(strength * Math.min(1, (1 - d) * 2.2)));
-      const k = j * FOG_RES + i;
+      const v = Math.min(255, Math.round(strength * Math.min(1, (1 - d) * 2.2))), k = j * FOG_RES + i;
       if (v > g[k]) { g[k] = v; F.changed = true; }
     }
   };
@@ -25,5 +23,5 @@ export function makeFog() {
   return F;
 }
 
-/** How far the walker sees through the mist: 46 m on the flat, far more from a summit. */
+/** How far the walker sees through the mist: further from high ground. */
 export const sightRadius = (heightAboveLocal) => 46 + Math.max(0, Math.min(140, heightAboveLocal * 1.4));

@@ -1,18 +1,17 @@
-// The heightfield: hills per region, the Wend and Skell valleys, tarns, bogs and flattened village greens.
-// Pure data (no DOM), shared by the renderer, the map, movement rules and the tests, so the map is the world.
+// The heightfield: hills per region, river valleys, tarns, bogs and flat village greens.
 import { fbm, ridged, valueNoise, clamp, lerp, smooth } from '../core/noise.js';
 import { WORLD_SIZE, REGIONS, PLACES, RIVERS, TARNS } from '../data/places.js';
 
 export const CELL = 4;
-export const GRID = WORLD_SIZE / CELL + 1; // 513 samples a side
+export const GRID = WORLD_SIZE / CELL + 1;
+const nearest = (x, z) => clamp(Math.round(z / CELL), 0, GRID - 1) * GRID + clamp(Math.round(x / CELL), 0, GRID - 1);
 
 function nearestOnRiver(river, x, z) {
   let best = 1e9, bt = 0, bi = 0;
   const p = river.pts;
   for (let i = 0; i < p.length - 1; i++) {
     const ax = p[i][0], az = p[i][1], dx = p[i + 1][0] - ax, dz = p[i + 1][1] - az;
-    const l2 = dx * dx + dz * dz;
-    const t = clamp(((x - ax) * dx + (z - az) * dz) / l2, 0, 1);
+    const t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
     const ex = ax + dx * t - x, ez = az + dz * t - z, d = ex * ex + ez * ez;
     if (d < best) { best = d; bt = t; bi = i; }
   }
@@ -43,31 +42,28 @@ function rawHeight(x, z, w) {
   return h;
 }
 
-/** Build the whole upland from a seed: heights, water surface, bog, region per sample. */
 export function makeTerrain() {
   const N = GRID, H = new Float32Array(N * N), W = new Float32Array(N * N).fill(-1e4);
   const bog = new Uint8Array(N * N), region = new Uint8Array(N * N), w = new Float64Array(REGIONS.length);
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const x = i * CELL, z = j * CELL, k = j * N + i;
+  const each = (fn) => { for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) fn(i * CELL, j * CELL, j * N + i); };
+  each((x, z, k) => {
     region[k] = regionWeights(x, z, w);
     H[k] = rawHeight(x, z, w);
     let wet = 0; for (let r = 0; r < REGIONS.length; r++) wet += REGIONS[r].wet * w[r];
     const b = smooth(0.62 - wet * 0.35, 0.7 - wet * 0.35, fbm(x / 140, z / 140, 4, 41));
     if (b > 0) { bog[k] = Math.round(b * 255); H[k] = lerp(H[k], H[k] * 0.92 - 1.2, b); }
-  }
+  });
   const T = { N, H, W, bog, region, rivers: [] };
-  const sample = (x, z) => H[clamp(Math.round(z / CELL), 0, N - 1) * N + clamp(Math.round(x / CELL), 0, N - 1)];
-  // Rivers: a surface that only falls downstream, a valley eased toward it, a channel cut below it.
+  const sample = (x, z) => H[nearest(x, z)];
+  // Rivers: a valley eased toward the surface (falling, unless rapids), a channel cut below it.
   for (const r of RIVERS) {
     const surf = []; let prev = 1e9;
-    // A fell stream (r.rapids) keeps to its ground and runs in rapids; a lowland river only ever falls.
     for (const [x, z] of r.pts) { const s = r.rapids ? sample(x, z) - 4 : Math.min(prev - 0.6, sample(x, z) - 3); surf.push(s); prev = s; }
     T.rivers.push({ ...r, surf });
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = i * CELL, z = j * CELL, n = nearestOnRiver(r, x, z);
-      const valley = r.width * 0.5 + r.valley;
-      if (n.d > valley) continue;
-      const k = j * N + i, s = lerp(surf[n.i], surf[n.i + 1], n.t), depth = lerp(r.pts[n.i][2], r.pts[n.i + 1][2], n.t);
+    each((x, z, k) => {
+      const n = nearestOnRiver(r, x, z), valley = r.width * 0.5 + r.valley;
+      if (n.d > valley) return;
+      const s = lerp(surf[n.i], surf[n.i + 1], n.t), depth = lerp(r.pts[n.i][2], r.pts[n.i + 1][2], n.t);
       const bankT = smooth(r.width * 0.5, valley, n.d);
       H[k] = Math.min(H[k], lerp(s + 1.2, H[k], bankT * (0.75 + 0.25 * valueNoise(x / 30, z / 30, 9))));
       if (n.d < r.width * 0.5 + 3) {
@@ -75,21 +71,19 @@ export function makeTerrain() {
         H[k] = Math.min(H[k], s - depth * (1 - q * q) + 0.3);
         W[k] = s; bog[k] = 0;
       }
-    }
+    });
   }
   for (const t of TARNS) {
     const lvl = sample(t.x, t.z) - 1.5;
-    for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-      const x = i * CELL, z = j * CELL, d = Math.hypot(x - t.x, z - t.z) * (1 + 0.12 * (valueNoise(x / 25, z / 25, 13) - 0.5));
-      if (d > t.r * 1.9) continue;
-      const k = j * N + i;
+    each((x, z, k) => {
+      const d = Math.hypot(x - t.x, z - t.z) * (1 + 0.12 * (valueNoise(x / 25, z / 25, 13) - 0.5));
+      if (d > t.r * 1.9) return;
       H[k] = Math.min(H[k], lerp(lvl + 1, H[k], smooth(t.r, t.r * 1.9, d)));
       if (d < t.r) { H[k] = Math.min(H[k], lvl - 3.5 * (1 - (d / t.r) ** 2) + 0.2); W[k] = Math.max(W[k], lvl); }
-    }
+    });
   }
-  // Village greens and landmark footings are flat so buildings sit true.
+  // Greens and footings are flat, at the mean of the centre and a ring around it.
   for (const p of PLACES) {
-    // The level is the mean of the centre and a ring around it, so a green never stands on a cliff-edged plinth.
     const R = p.kind === 'village' ? 62 : 24, E = p.kind === 'village' ? 2.6 : 2.2;
     let lvl = sample(p.x, p.z) * 2; for (let a = 0; a < 8; a++) lvl += sample(p.x + Math.cos(a) * R * 1.6, p.z + Math.sin(a) * R * 1.6);
     lvl /= 10;
@@ -110,10 +104,10 @@ function attachQueries(T) {
     return lerp(lerp(arr[k], arr[k + 1], fx), lerp(arr[k + N], arr[k + N + 1], fx), fz);
   };
   T.heightAt = (x, z) => bil(H, x, z);
-  T.waterLevelAt = (x, z) => { const gx = clamp(Math.round(x / CELL), 0, N - 1), gz = clamp(Math.round(z / CELL), 0, N - 1); return W[gz * N + gx]; };
+  T.waterLevelAt = (x, z) => W[nearest(x, z)];
   T.waterDepthAt = (x, z) => Math.max(0, T.waterLevelAt(x, z) - T.heightAt(x, z));
   T.bogAt = (x, z) => bil(bog, x, z) / 255;
-  T.regionAt = (x, z) => region[clamp(Math.round(z / CELL), 0, N - 1) * N + clamp(Math.round(x / CELL), 0, N - 1)];
+  T.regionAt = (x, z) => region[nearest(x, z)];
   T.slopeAt = (x, z) => { const e = 2; return Math.hypot(T.heightAt(x + e, z) - T.heightAt(x - e, z), T.heightAt(x, z + e) - T.heightAt(x, z - e)) / (2 * e); };
   T.normalAt = (x, z) => {
     const e = CELL, dx = T.heightAt(x + e, z) - T.heightAt(x - e, z), dz = T.heightAt(x, z + e) - T.heightAt(x, z - e);

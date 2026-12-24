@@ -1,4 +1,4 @@
-// The trodden map: a 1024² grid (2 m cells) of wear — grass, BENT grass, PATH earth, ROAD — fed by every foot.
+// The trodden map: a 1024² grid (2 m cells) of wear, from grass to BENT, PATH and ROAD.
 import { WORLD_SIZE } from '../data/places.js';
 
 export const WEAR_RES = 1024;
@@ -8,9 +8,9 @@ const NET = 256, BLOCK = WEAR_RES / NET;
 
 export function makeWear() {
   const g = new Uint8Array(WEAR_RES * WEAR_RES);
-  const acc = new Float32Array(WEAR_RES * WEAR_RES);
+  const acc = new Float32Array(WEAR_RES * WEAR_RES); // fractional wear between whole steps
   const dirty = { x0: WEAR_RES, z0: WEAR_RES, x1: -1, z1: -1 };
-  // kept as cells cross thresholds: the 8 m walked grid, its version, and the path cell count (no rescans)
+  // Kept as cells cross thresholds, never rescanned: the 8 m walked grid, its version, path cell count.
   const walked = new Uint8Array(NET * NET);
   const W = { grid: g, dirty, res: WEAR_RES, walked, version: 0, pathCells: 0 };
   const note = (k, before, after) => {
@@ -18,7 +18,7 @@ export function makeWear() {
     if (before < PATH && after >= PATH) W.pathCells++;
   };
 
-  /** Press a soft disc of wear (radius r metres, `amount` per second at the centre) into the ground. */
+  /** Press a soft disc of wear (radius r, at least 1.1 cells; `amount` at the centre). */
   W.stamp = (x, z, r, amount, cap = 255) => {
     const cx = x / WEAR_CELL, cz = z / WEAR_CELL, rc = Math.max(1.1, r / WEAR_CELL);
     const i0 = Math.max(0, Math.floor(cx - rc)), i1 = Math.min(WEAR_RES - 1, Math.ceil(cx + rc));
@@ -34,18 +34,15 @@ export function makeWear() {
     if (i0 < dirty.x0) dirty.x0 = i0; if (j0 < dirty.z0) dirty.z0 = j0;
     if (i1 > dirty.x1) dirty.x1 = i1; if (j1 > dirty.z1) dirty.z1 = j1;
   };
-  W.at = (x, z) => {
-    const i = Math.min(WEAR_RES - 1, Math.max(0, Math.floor(x / WEAR_CELL))), j = Math.min(WEAR_RES - 1, Math.max(0, Math.floor(z / WEAR_CELL)));
-    return g[j * WEAR_RES + i];
-  };
-  /** Wear the line between two points, one stamp each metre: how a journey is replayed for shots and saves. */
+  const cell = (v) => Math.min(WEAR_RES - 1, Math.max(0, Math.floor(v / WEAR_CELL)));
+  W.at = (x, z) => g[cell(z) * WEAR_RES + cell(x)];
   W.trace = (ax, az, bx, bz, r, amount, cap) => {
     const n = Math.max(1, Math.ceil(Math.hypot(bx - ax, bz - az)));
     for (let s = 0; s <= n; s++) W.stamp(ax + (bx - ax) * s / n, az + (bz - az) * s / n, r, amount, cap);
   };
   W.clearDirty = () => { dirty.x0 = dirty.z0 = WEAR_RES; dirty.x1 = dirty.z1 = -1; };
   W.lengthOfRoad = () => W.pathCells * WEAR_CELL * WEAR_CELL / 3.2;
-  /** Rebuild the walked grid and counts from the raw grid (after a save is loaded). */
+  /** Rebuild the walked grid and counts after a save is loaded. */
   W.reindex = () => {
     walked.fill(0); W.pathCells = 0;
     for (let k = 0; k < g.length; k++) note(k, 0, g[k]);

@@ -1,20 +1,18 @@
-// The whole game state and its fixed-step update: player, sky, settlements, travellers, tasks and messages.
-// No DOM here, so the tests drive exactly what the browser runs.
+// The whole game state and its fixed-step update (no DOM, so tests run what the browser runs).
 import { makeTerrain } from '../world/terrain.js';
 import { makeWear } from '../world/wear.js';
 import { makeFog } from '../world/fogOfWar.js';
-import { makeSettlements, makeBridgeLookup, noteVisits, addCairnStone, updateNetwork, stepBridges, lightLink, CAIRN_STONES, bridgeGeometry } from '../world/settlements.js';
+import { makeSettlements, makeBridgeLookup, noteVisits, addCairnStone, updateNetwork, stepBridges, lightLink, CAIRN_STONES } from '../world/settlements.js';
 import { makeTravellers, stepTravellers, villagersAt } from '../world/travellers.js';
 import { placeCurios } from '../world/curios.js';
 import { makePlayer, stepPlayer, toggleMount } from './player.js';
 import { makeSkyState, stepSky, skyLighting } from './weather.js';
 import { buildTasks, updateTasks, currentTask, updateCarrying } from './tasks.js';
-import { placeById, PLACES, BRIDGE_SITES } from '../data/places.js';
+import { PLACES } from '../data/places.js';
 import { makeRng } from '../core/noise.js';
 import { makeFloodScratch, linkedGroups, cellOf, NET_RES } from '../world/roadNetwork.js';
 
-export const STEP = 1 / 120;
-export const START = { x: 1010, z: 1752 };
+const STEP = 1 / 120, START = { x: 1010, z: 1752 };
 
 export function makeGame(terrain = makeTerrain()) {
   const g = {
@@ -28,8 +26,7 @@ export function makeGame(terrain = makeTerrain()) {
   g.bridges = makeBridgeLookup(g.S, terrain);
   g.bridgeAt = g.bridges.bridgeAt;
   g.localBase = (x, z) => { let s = 0; for (let k = 0; k < 6; k++) s += terrain.heightAt(x + Math.cos(k) * 160, z + Math.sin(k) * 160); return s / 6; };
-  g.player.y = terrain.heightAt(START.x, START.z);
-  g.player.heading = Math.PI;
+  Object.assign(g.player, { y: terrain.heightAt(START.x, START.z), heading: Math.PI });
   g.light = skyLighting(g.sky);
   g.S.visited.wendlow = true;
   return g;
@@ -37,19 +34,17 @@ export function makeGame(terrain = makeTerrain()) {
 
 export const say = (g, text) => { g.messages.push({ text, t: g.time }); if (g.messages.length > 4) g.messages.shift(); };
 
-/** Mark built bridge decks as walked ground in the network's 8 m grid. */
+const builtBridges = (g) => Object.values(g.S.bridges).filter((v) => v >= 1).length;
+
 function markBridges(g) {
   g.bridgeMask.fill(0);
-  for (const s of BRIDGE_SITES) if (g.S.bridges[s.id] >= 1) {
-    const b = bridgeGeometry(s);
+  for (const { site, g: b } of g.bridges.geo) if (g.S.bridges[site.id] >= 1)
     for (let t = -b.half - 8; t <= b.half + 8; t += 2) g.bridgeMask[cellOf(b.z + b.az * t) * NET_RES + cellOf(b.x + b.ax * t)] = 1;
-  }
 }
 
-/** Re-read the network, but only when the walked ground, the places reached or the bridges have changed. */
+/** Re-read the network when walked ground, visits or bridges change. */
 export function rebuildNetwork(g, force = false) {
-  const reached = Object.keys(g.S.visited).length, built = Object.values(g.S.bridges).filter((v) => v >= 1).length;
-  const key = `${g.wear.version}|${reached}|${built}`;
+  const reached = Object.keys(g.S.visited).length, key = `${g.wear.version}|${reached}|${builtBridges(g)}`;
   if (!force && key === g.netKey) return false;
   g.netKey = key;
   markBridges(g);
@@ -61,7 +56,7 @@ export function rebuildNetwork(g, force = false) {
   return true;
 }
 
-/** Feed real frame time; the world advances in fixed 1/120 s steps so 60 Hz and 144 Hz play the same. */
+/** Advance the world in fixed 1/120 s steps. */
 export function advance(g, input, frameDt) {
   g.acc += Math.min(0.1, frameDt);
   let steps = 0;
@@ -72,21 +67,18 @@ export function advance(g, input, frameDt) {
 export function stepGame(g, input, dt) {
   g.time += dt;
   stepSky(g.sky, dt, g.rng);
-  g.light = skyLighting(g.sky);
-  g.rain = g.light.rain;
+  g.light = skyLighting(g.sky); g.rain = g.light.rain;
   const p = g.player;
   if (input.pressed.mount) say(g, toggleMount(p));
   stepPlayer(p, input, g, dt);
   for (const place of noteVisits(g.S, p.x, p.z)) say(g, `You reach ${place.name}.${place.kind === 'village' ? '' : ' Hold E to stack its cairn.'}`);
-  // Hold E beside a reached place: one stone each 0.6 s.
-  if (input.hold && !p.mounted) {
-    g.stoneClock += dt;
-    if (g.stoneClock > 0.6) {
-      g.stoneClock = 0;
-      const r = addCairnStone(g.S, p.x, p.z, g.fog);
-      if (r) say(g, r.stones === CAIRN_STONES ? `The cairn at ${r.place.name} stands. The mist lifts from its hill for good.` : `Stone ${r.stones} of ${CAIRN_STONES} on the cairn.`);
-    }
-  } else g.stoneClock = 0.45;
+  // hold E beside a reached place: one stone each 0.6 s
+  if (!input.hold || p.mounted) g.stoneClock = 0.45;
+  else if ((g.stoneClock += dt) > 0.6) {
+    g.stoneClock = 0;
+    const r = addCairnStone(g.S, p.x, p.z, g.fog);
+    if (r) say(g, r.stones === CAIRN_STONES ? `The cairn at ${r.place.name} stands. The mist lifts from its hill for good.` : `Stone ${r.stones} of ${CAIRN_STONES} on the cairn.`);
+  }
   for (const c of g.curios) if (!g.found[c.id] && Math.hypot(c.x - p.x, c.z - p.z) < 3.5) { g.found[c.id] = true; say(g, `Found: ${c.name}.`); }
   const carry = updateCarrying(g.tasks, g); if (carry) say(g, carry);
   g.netClock -= dt;
@@ -98,23 +90,21 @@ export function stepGame(g, input, dt) {
   if (!g.ended && (g.S.cairns.highcairn || 0) >= CAIRN_STONES) { g.ended = true; say(g, 'Highcairn stands. Open the map (M) to see the roads you made.'); }
 }
 
-export function cycleTracked(g) {
+function cycleTracked(g) {
   const open = g.tasks.filter((t) => !g.taskDone[t.id] && (!t.needs || g.taskDone[t.needs]));
   const i = open.findIndex((t) => t.id === (currentTask(g.tasks, g) || {}).id);
   g.tracked = open[(i + 1) % open.length]?.id || null;
 }
 
-/** Counts for the HUD strip and the ending card. */
 export function journeyStats(g) {
-  const reached = PLACES.filter((p) => g.S.visited[p.id]).length;
-  const cairns = Object.values(g.S.cairns).filter((n) => n >= CAIRN_STONES).length;
   return {
-    reached, places: PLACES.length, cairns, links: Object.keys(g.S.links).length, travellers: g.TR.list.length,
+    reached: PLACES.filter((p) => g.S.visited[p.id]).length, places: PLACES.length,
+    cairns: Object.values(g.S.cairns).filter((n) => n >= CAIRN_STONES).length, links: Object.keys(g.S.links).length, travellers: g.TR.list.length,
     found: Object.keys(g.found).length, curios: g.curios.length, tasksDone: Object.keys(g.taskDone).length, tasks: g.tasks.length,
     roadKm: g.wear.lengthOfRoad() / 1000, walkedKm: g.player.distance / 1000, mist: 1 - g.fog.share(),
-    bridges: Object.values(g.S.bridges).filter((v) => v >= 1).length, markets: Object.keys(g.S.markets).length,
+    bridges: builtBridges(g), markets: Object.keys(g.S.markets).length,
     lamps: Object.values(g.S.links).reduce((n, L) => n + L.lamps.length, 0),
   };
 }
 
-export { currentTask, placeById };
+export { currentTask };

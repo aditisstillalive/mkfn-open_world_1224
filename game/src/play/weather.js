@@ -1,8 +1,8 @@
-// Time of day and weather: the sun's path, sky and fog colours, and rain that deepens fords and softens bog.
+// Time of day and weather: sun, sky and fog colours, rain.
 import { lerp, clamp, smooth } from '../core/noise.js';
 
-export const DAY_SECONDS = 720; // one upland day is twelve minutes
-export const WEATHERS = [
+const DAY_SECONDS = 720;
+const WEATHERS = [
   { id: 'clear', name: 'Clear', rain: 0, cloud: 0.15, haze: 0.7 },
   { id: 'fair', name: 'Fair, high cloud', rain: 0, cloud: 0.45, haze: 0.85 },
   { id: 'overcast', name: 'Overcast', rain: 0, cloud: 0.85, haze: 1.1 },
@@ -15,7 +15,6 @@ export function makeSkyState(hour = 8.5, weather = 'fair') {
   return { hour, weather, next: weather, blend: 1, timer: 180, day: 1 };
 }
 
-/** Advance the clock and roll the weather every few minutes (deterministic from `roll`). */
 export function stepSky(sky, dt, roll = Math.random) {
   sky.hour += dt * 24 / DAY_SECONDS;
   if (sky.hour >= 24) { sky.hour -= 24; sky.day++; }
@@ -27,12 +26,10 @@ export function stepSky(sky, dt, roll = Math.random) {
 const W = (id) => WEATHERS.find((w) => w.id === id) || WEATHERS[0];
 const mix3 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t), lerp(a[2], b[2], t)];
 
-/** Everything the renderer needs from the hour and weather: light direction, colours, fog, rain. */
 export function skyLighting(sky) {
   const a = W(sky.weather), b = W(sky.next), t = sky.blend;
   const rain = lerp(a.rain, b.rain, t), cloud = lerp(a.cloud, b.cloud, t), haze = lerp(a.haze, b.haze, t);
-  const ang = (sky.hour - 6) / 12 * Math.PI; // 6h sunrise in the east, 18h sunset in the west
-  const elev = Math.sin(ang);
+  const ang = (sky.hour - 6) / 12 * Math.PI, elev = Math.sin(ang);
   const sun = [Math.cos(ang) * 0.85, Math.max(-0.4, elev), 0.38];
   const l = Math.hypot(...sun); sun[0] /= l; sun[1] /= l; sun[2] /= l;
   const day = smooth(-0.12, 0.25, elev), dusk = smooth(0.45, 0.02, Math.abs(elev)) * smooth(-0.2, 0.05, elev);
@@ -44,11 +41,10 @@ export function skyLighting(sky) {
   const golden = smooth(0.6, 0.1, elev) * day;
   const ambient = mix3(mix3([0.1, 0.12, 0.2], [0.45, 0.5, 0.55], day), [0.5, 0.42, 0.4], golden * 0.5).map((c) => c * (1 + cloud * 0.25));
   const fogColor = mix3(horizon, [0.6, 0.63, 0.66], clamp(rain * 0.6 + (haze - 1) * 0.3, 0, 1) * day);
-  const night = 1 - day;
-  // after dusk the light turns to a cool moon riding opposite the sun
+  // after dusk the light turns to a cool moon opposite the sun
   if (elev < 0.02) { const m = smooth(0.02, -0.25, elev); const moon = [-sun[0] * 0.7, 0.55, 0.45], ml = Math.hypot(...moon);
     for (let k = 0; k < 3; k++) { sun[k] = moon[k] / ml; sunColor[k] = Math.max(sunColor[k], [0.3, 0.36, 0.55][k] * m); ambient[k] += [0.04, 0.06, 0.1][k] * m; } }
-  return { sun, sunColor, ambient, zenith, horizon, fogColor, fogDensity: 0.00042 * haze + rain * 0.0004, rain, cloud, night, dusk, elev };
+  return { sun, sunColor, ambient, zenith, horizon, fogColor, fogDensity: 0.00042 * haze + rain * 0.0004, rain, cloud, night: 1 - day, dusk, elev };
 }
 
 export const clockText = (h) => `${String(Math.floor(h)).padStart(2, '0')}:${String(Math.floor((h % 1) * 60)).padStart(2, '0')}`;

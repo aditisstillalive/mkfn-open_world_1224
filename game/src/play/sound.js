@@ -1,40 +1,40 @@
-// Sound, synthesised with WebAudio (no files): wind that rises with height and weather, rain, footsteps that
-// change with the ground (grass, path, road, bog, ford, bridge), hooves when riding, and village bells nearby.
+// Sound synthesised with WebAudio: wind, rain, footsteps, hooves and bells.
 import { PLACES } from '../data/places.js';
 
 const STEP_SOUND = { grass: [900, 0.18, 0.05], 'trodden grass': [1100, 0.2, 0.05], path: [1500, 0.3, 0.04], road: [2400, 0.4, 0.035],
   bog: [380, 0.35, 0.09], ford: [700, 0.45, 0.12], bridge: [260, 0.5, 0.06], 'steep climb': [1300, 0.25, 0.05] };
 
 export function makeSound(g) {
-  let ctx = null, noise = null, wind = null, windF = null, rain = null, master = null, lastStep = 0, bellClock = 4;
+  let ctx, noise, wind, windF, rain, master, lastStep = 0, bellClock = 4;
+  const filtered = (type, freq) => {
+    const src = ctx.createBufferSource(), f = ctx.createBiquadFilter();
+    src.buffer = noise; f.type = type; f.frequency.value = freq;
+    src.connect(f);
+    return [src, f];
+  };
   const wake = () => {
     if (ctx) { if (ctx.state === 'suspended') ctx.resume(); return; }
-    const AC = window.AudioContext || window.webkitAudioContext;
-    if (!AC) return;
-    ctx = new AC();
+    if (!window.AudioContext) return;
+    ctx = new AudioContext();
     master = ctx.createGain(); master.gain.value = 0.6; master.connect(ctx.destination);
     noise = ctx.createBuffer(1, ctx.sampleRate * 2, ctx.sampleRate);
     const d = noise.getChannelData(0); for (let i = 0; i < d.length; i++) d[i] = Math.random() * 2 - 1;
     const loop = (freq, q) => {
-      const src = ctx.createBufferSource(); src.buffer = noise; src.loop = true;
-      const f = ctx.createBiquadFilter(); f.type = 'bandpass'; f.frequency.value = freq; f.Q.value = q;
-      const gain = ctx.createGain(); gain.gain.value = 0;
-      src.connect(f).connect(gain).connect(master); src.start();
+      const [src, f] = filtered('bandpass', freq), gain = ctx.createGain();
+      src.loop = true; f.Q.value = q; gain.gain.value = 0;
+      f.connect(gain).connect(master); src.start();
       return [gain, f];
     };
     [wind, windF] = loop(420, 0.7); [rain] = loop(3200, 0.4);
   };
   addEventListener('keydown', wake); addEventListener('mousedown', wake);
 
-  /** A short filtered noise burst: one footfall or hoof. */
   const thud = (freq, vol, len) => {
-    const src = ctx.createBufferSource(); src.buffer = noise;
-    const f = ctx.createBiquadFilter(); f.type = 'lowpass'; f.frequency.value = freq * (0.85 + Math.random() * 0.3);
-    const gain = ctx.createGain(), t = ctx.currentTime;
+    const [src, f] = filtered('lowpass', freq * (0.85 + Math.random() * 0.3)), gain = ctx.createGain(), t = ctx.currentTime;
     gain.gain.setValueAtTime(vol, t); gain.gain.exponentialRampToValueAtTime(0.001, t + len);
-    src.connect(f).connect(gain).connect(master); src.start(t, Math.random()); src.stop(t + len + 0.02);
+    f.connect(gain).connect(master); src.start(t, Math.random()); src.stop(t + len + 0.02);
   };
-  /** A bell: a few inharmonic partials dying away. */
+  // a bell: inharmonic partials dying away
   const bell = (base, vol) => {
     const t = ctx.currentTime;
     for (const [m, a] of [[1, 1], [2.76, 0.5], [5.4, 0.25], [0.5, 0.4]]) {
@@ -54,9 +54,9 @@ export function makeSound(g) {
       windF.frequency.setTargetAtTime(300 + gust * 400 + height * 2, t, 0.8);
       rain.gain.setTargetAtTime(playing ? L.rain * 0.12 : 0, t, 0.8);
       if (!playing) return;
-      const stride = p.mounted ? 1.25 : p.gait === 'run' ? 1.1 : 0.82;
-      if (p.speed > 0.4 && Math.floor(p.stride / stride) !== lastStep) {
-        lastStep = Math.floor(p.stride / stride);
+      const step = Math.floor(p.stride / (p.mounted ? 1.25 : p.gait === 'run' ? 1.1 : 0.82));
+      if (p.speed > 0.4 && step !== lastStep) {
+        lastStep = step;
         const [f, v, len] = STEP_SOUND[p.ground] || STEP_SOUND.grass;
         if (p.mounted) thud(f * 0.5, v * 1.3, len * 1.4); else thud(f, v * 0.7, len);
       }
