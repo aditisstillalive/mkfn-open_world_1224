@@ -11,7 +11,7 @@ export function buildTasks() {
   for (const p of PLACES) if (p.kind !== 'village')
     tasks.push({ id: `reach:${p.id}`, kind: 'reach', text: `Reach ${p.name}`, x: p.x, z: p.z, done: (g) => !!g.S.visited[p.id] });
   for (const p of PLACES)
-    tasks.push({ id: `cairn:${p.id}`, kind: 'cairn', text: `Raise the cairn at ${p.name}`, x: p.x, z: p.z, needs: `reach:${p.id}`,
+    tasks.push({ id: `cairn:${p.id}`, kind: 'cairn', text: `Raise the cairn at ${p.name}`, x: p.x, z: p.z, needs: p.kind === 'village' ? undefined : `reach:${p.id}`,
       done: (g) => (g.S.cairns[p.id] || 0) >= CAIRN_STONES });
   for (const a of villages) for (const b of villages) {
     if (a.id >= b.id || Math.hypot(a.x - b.x, a.z - b.z) > 1000) continue;
@@ -21,7 +21,7 @@ export function buildTasks() {
   for (const a of villages) {
     const b = villages.find((v) => v.id !== a.id && v.wants === a.gives);
     if (!b) continue;
-    tasks.push({ id: `carry:${a.id}`, kind: 'carry', text: `Carry ${GOODS[a.gives]} from ${a.name} to ${b.name}`, x: b.x, z: b.z, from: a.id, to: b.id,
+    tasks.push({ id: `carry:${a.id}`, kind: 'carry', text: `Carry ${GOODS[a.gives]} from ${a.name} to ${b.name}`, x: a.x, z: a.z, from: a.id, to: b.id,
       done: (g) => !!g.delivered[a.id] });
   }
   for (const s of BRIDGE_SITES)
@@ -55,6 +55,11 @@ export function currentTask(tasks, g) {
   return best;
 }
 
+/** While goods are carried, the carry task points at the village that wants them. */
+export function aimCarry(tasks, p) {
+  for (const t of tasks) if (t.kind === 'carry') { const v = placeById(t.from === p.carrying ? t.to : t.from); t.x = v.x; t.z = v.z; }
+}
+
 /** Goods: standing in a village with an open carry task picks them up; reaching the buyer delivers them. */
 export function updateCarrying(tasks, g) {
   const p = g.player;
@@ -62,11 +67,11 @@ export function updateCarrying(tasks, g) {
     for (const t of tasks) {
       if (t.kind !== 'carry' || g.taskDone[t.id]) continue;
       const v = placeById(t.from);
-      if (Math.hypot(v.x - p.x, v.z - p.z) < 40) { p.carrying = t.from; return `You take ${GOODS[v.gives]} for ${placeById(t.to).name}.`; }
+      if (Math.hypot(v.x - p.x, v.z - p.z) < 40) { p.carrying = t.from; aimCarry(tasks, p); return `You take ${GOODS[v.gives]} for ${placeById(t.to).name}.`; }
     }
   } else {
     const t = tasks.find((k) => k.kind === 'carry' && k.from === p.carrying), v = placeById(t.to);
-    if (Math.hypot(v.x - p.x, v.z - p.z) < 45) { g.delivered[p.carrying] = true; p.carrying = null; return `Delivered to ${v.name}. They will send their own carts now.`; }
+    if (Math.hypot(v.x - p.x, v.z - p.z) < 45) { g.delivered[p.carrying] = true; p.carrying = null; aimCarry(tasks, p); return `Delivered to ${v.name}. They will send their own carts now.`; }
   }
   return null;
 }

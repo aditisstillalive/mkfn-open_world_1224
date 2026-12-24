@@ -1,4 +1,6 @@
 // Saving the journey to localStorage: the worn ground and the mist as run-length text, and every choice made.
+import { aimCarry } from './tasks.js';
+
 export const SAVE_KEY = 'trodden.save.v1';
 
 /** Run-length encode a byte grid as text: "value*count," runs, which a mostly untouched map shrinks to little. */
@@ -41,6 +43,7 @@ export function restore(g, text, rebuildNetwork) {
   unpackGrid(d.wear, g.wear.grid); unpackGrid(d.fog, g.fog.grid);
   g.wear.dirty.x0 = 0; g.wear.dirty.z0 = 0; g.wear.dirty.x1 = g.wear.res - 1; g.wear.dirty.z1 = g.wear.res - 1; g.fog.changed = true;
   rebuildNetwork();
+  if (g.player.carrying) aimCarry(g.tasks, g.player);
   for (const [k, n] of Object.entries(d.S.trips || {})) if (g.S.links[k]) g.S.links[k].trips = n;
   return true;
 }

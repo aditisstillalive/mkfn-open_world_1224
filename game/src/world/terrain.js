@@ -39,7 +39,7 @@ function rawHeight(x, z, w) {
   const hc = PLACES.find((p) => p.id === 'highcairn');
   h += 210 * Math.exp(-(((x - hc.x) ** 2 + (z - hc.z) ** 2) / (170 * 170)));
   const edge = Math.min(x, z, WORLD_SIZE - x, WORLD_SIZE - z);
-  h += 160 * (1 - smooth(0, 150, edge)) * (0.6 + 0.4 * fbm(x / 60, z / 60, 2, 5));
+  h += 120 * (1 - smooth(0, 120, edge)) * (0.35 + 0.65 * ridged(x / 90, z / 90, 3, 5));
   return h;
 }
 

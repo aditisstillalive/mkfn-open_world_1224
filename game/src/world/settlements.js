@@ -81,6 +81,8 @@ export function updateNetwork(S, wear, built = []) {
       const hit = reachedNear(flood, b.x, b.z, b.kind === 'village' ? 64 : 30);
       if (hit < 0) continue;
       const path = pathTo(flood, hit);
+      // A link is a direct road: one that runs through a third place is two links, not a new one.
+      if (reached.some((c) => c !== a && c !== b && path.some(([x, z]) => Math.hypot(x - c.x, z - c.z) < (c.kind === 'village' ? 60 : 24)))) continue;
       const old = S.links[key];
       if (!old) {
         S.links[key] = { a: a.id, b: b.id, path, length: pathLength(path), trips: 0, lamps: [] };
@@ -103,8 +105,15 @@ export function noteTrip(S, key) {
   const L = S.links[key];
   if (!L) return null;
   L.trips++;
-  if (L.trips >= LAMP_TRIPS && !L.lamps.length) { L.lamps = lampsAlong(L.path); return `Lamps go up along the road from ${placeById(L.a).name} to ${placeById(L.b).name}.`; }
+  if (lightLink(L)) return `Lamps go up along the road from ${placeById(L.a).name} to ${placeById(L.b).name}.`;
   return null;
+}
+
+/** A busy link with a village at one end gets road lamps (once). Returns true when they go up. */
+export function lightLink(L) {
+  if (L.lamps.length || L.trips < LAMP_TRIPS || ![L.a, L.b].some((id) => placeById(id).kind === 'village')) return false;
+  L.lamps = lampsAlong(L.path);
+  return true;
 }
 
 export function lampsAlong(path) {

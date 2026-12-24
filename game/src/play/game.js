@@ -3,7 +3,7 @@
 import { makeTerrain } from '../world/terrain.js';
 import { makeWear } from '../world/wear.js';
 import { makeFog } from '../world/fogOfWar.js';
-import { makeSettlements, makeBridgeLookup, noteVisits, addCairnStone, updateNetwork, stepBridges, lampsAlong, LAMP_TRIPS, CAIRN_STONES, bridgeGeometry } from '../world/settlements.js';
+import { makeSettlements, makeBridgeLookup, noteVisits, addCairnStone, updateNetwork, stepBridges, lightLink, CAIRN_STONES, bridgeGeometry } from '../world/settlements.js';
 import { makeTravellers, stepTravellers, villagersAt } from '../world/travellers.js';
 import { placeCurios } from '../world/curios.js';
 import { makePlayer, stepPlayer, toggleMount } from './player.js';
@@ -47,7 +47,7 @@ export function builtBridgeCells(g) {
 
 export function rebuildNetwork(g) {
   for (const e of updateNetwork(g.S, g.wear, builtBridgeCells(g))) say(g, e);
-  for (const L of Object.values(g.S.links)) if (L.trips >= LAMP_TRIPS && !L.lamps.length) L.lamps = lampsAlong(L.path);
+  for (const L of Object.values(g.S.links)) lightLink(L);
   g.villagers = villagersAt(g.S);
   g.roadM = g.wear.lengthOfRoad();
 }

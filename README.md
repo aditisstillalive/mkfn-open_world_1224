@@ -12,3 +12,23 @@ routes: once a road links two places they start using it, build a bridge, light 
 and new places become reachable. The finished map is a drawing of your journey.
 
 Play: `node serve.ts`, then open http://localhost:8080 in desktop Chrome.
+
+## Controls
+WASD / arrows walk · Shift run (gallop when riding) · mouse drag or click-to-lock to look · wheel zoom ·
+F ride Burr the pony (or whistle for him) · hold E beside a place to stack its cairn · Tab change task · M map.
+
+## What is in it
+- 6 regions, 30 places (6 villages, 24 landmarks of 14 kinds), the Wend (2 fords) and the Skell (bridge only).
+- Ground that wears: grass → trodden → path → road, from your feet, Burr's hooves and every traveller.
+- Mist over everything you have not seen; climbing widens your view; a finished cairn clears its hill for good.
+- Paths that join two places become links: 10 traveller types walk them, busy village roads get lamps, a
+  village with two roads raises a market, a road that meets the water gets a bridge that opens the fells.
+- Route choice: slope, bog, fords, rain (fords run deep, bog softens) and worn road all change your pace.
+- 80 tasks generated from the place data, 48 curios off the obvious lines, weather and a day cycle,
+  a save in localStorage, and a map drawn from the same grids as the world (the ending shows your roads).
+
+## Layout
+`game/src/core` maths and noise · `data` places, folk · `world` terrain, wear, mist, road network,
+settlements, travellers, curios · `play` rules, player, camera, input, tasks, weather, save · `gfx` WebGL2
+renderer, shaders, meshes · `ui` HUD, map. `node --test test/*.test.mjs` runs the rule tests;
+`tools/shots.sh` renders the screenshots.
