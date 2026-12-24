@@ -1,6 +1,7 @@
 // The journey in localStorage, worn ground and mist as run-length text.
 import { aimCarry } from './tasks.js';
-import { PLACES, BRIDGE_SITES } from '../data/places.js';
+import { PLACES, BRIDGE_SITES, WADE_DEPTH } from '../data/places.js';
+import { groundAt } from './groundRules.js';
 import { CAIRN_STONES } from '../world/settlements.js';
 import { WEATHERS } from './weather.js';
 
@@ -45,6 +46,30 @@ const num = (v) => typeof v === 'number' && Number.isFinite(v);
 const all = (o, list, ok) => { const ids = new Set(list.map((q) => q.id)); return Object.entries(o).every(([k, v]) => ids.has(k) && ok(v)); };
 const yes = (v) => v === true, inMap = (v) => num(v) && v >= 0 && v <= 2048, within = (v, a, b) => num(v) && v >= a && v <= b;
 
+// Old saves can stand in what is now deep water (a tarn or river laid since). Such a walker or pony moves to the
+// nearest dry ground from which, by its own gait, it can walk at least 25 m away (so never into a pocket).
+const sunk = (g, x, z) => !g.bridgeAt(x, z) && g.terrain.waterDepthAt(x, z) > WADE_DEPTH;
+function leaves(g, x, z, gait) {
+  const seen = new Set([`${x},${z}`]), todo = [[x, z]];
+  while (todo.length && seen.size < 900) {
+    const [a, b] = todo.shift();
+    if (Math.hypot(a - x, b - z) >= 25) return true;
+    for (let k = 0; k < 8; k++) {
+      const dx = Math.round(Math.cos(k * Math.PI / 4) * 2), dz = Math.round(Math.sin(k * Math.PI / 4) * 2), key = `${a + dx},${b + dz}`;
+      if (seen.has(key) || groundAt(g, a, b, dx, dz, gait).blocked) continue;
+      seen.add(key); todo.push([a + dx, b + dz]);
+    }
+  }
+  return false;
+}
+export function dryFoot(g, q, gait) {
+  if (!sunk(g, q.x, q.z)) return;
+  for (let r = 2; r < 400; r += 2) for (let k = 0; k < Math.max(8, r * 2); k++) {
+    const a = (k / Math.max(8, r * 2)) * Math.PI * 2, x = Math.round(q.x + Math.cos(a) * r), z = Math.round(q.z + Math.sin(a) * r);
+    if (x > 0 && z > 0 && x < 2048 && z < 2048 && !sunk(g, x, z) && leaves(g, x, z, gait)) { q.x = x; q.z = z; return; }
+  }
+}
+
 /** Restore a save, all checked first, so a bad save changes nothing. */
 export function restore(g, text, rebuildNetwork) {
   let d;
@@ -67,6 +92,7 @@ export function restore(g, text, rebuildNetwork) {
   g.wear.grid.set(wear); g.wear.reindex();
   g.fog.grid.set(fog); g.fog.changed = true;
   rebuildNetwork();
+  dryFoot(g, g.player, g.player.mounted ? 'pony' : 'walk'); dryFoot(g, g.player.pony, 'pony');
   for (const q of [g.player, g.player.pony]) q.y = g.bridgeAt(q.x, q.z)?.deck ?? g.terrain.heightAt(q.x, q.z);
   if (g.player.carrying) aimCarry(g.tasks, g.player);
   for (const [k, n] of Object.entries(isObj(d.S.trips) ? d.S.trips : {})) if (g.S.links[k] && within(n, 0, 1e6)) g.S.links[k].trips = n;

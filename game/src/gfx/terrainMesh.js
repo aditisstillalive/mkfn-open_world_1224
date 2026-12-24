@@ -1,5 +1,5 @@
 // Ground chunks at four levels of detail, skirted, coloured per vertex.
-import { CELL, GRID } from '../world/terrain.js';
+import { CELL, GRID, riverHalfWidth } from '../world/terrain.js';
 import { REGIONS } from '../data/places.js';
 import { fbm, smooth, lerp } from '../core/noise.js';
 
@@ -101,12 +101,11 @@ export function buildWaterData(T, tarns) {
       for (let s = 0; s < n; s++) pts.push([ax + (bx - ax) * s / n, az + (bz - az) * s / n, lerp(r.surf[i], r.surf[i + 1], s / n)]);
     }
     const last = r.pts[r.pts.length - 1]; pts.push([last[0], last[1], r.surf[r.surf.length - 1]]);
-    const hw = r.width * 0.5 + 3;
     for (let i = 0; i < pts.length - 1; i++) {
       // a steep stretch narrows to a white cascade
       const [ax, az, ay] = pts[i], [bx, bz, by] = pts[i + 1], l = Math.hypot(bx - ax, bz - az) || 1, steep = Math.min(1, Math.max(0, ((ay - by) / l - 0.2) / 0.12));
-      const k = hw * (1 - 0.75 * steep), nx = -(bz - az) / l * k, nz = (bx - ax) / l * k;
-      const q = [[ax + nx, ay, az + nz], [bx - nx, by, bz - nz], [bx + nx, by, bz + nz], [ax - nx, ay, az - nz]];
+      const ka = (riverHalfWidth(r, ax, az) + 3) * (1 - 0.75 * steep), kb = (riverHalfWidth(r, bx, bz) + 3) * (1 - 0.75 * steep), ux = -(bz - az) / l, uz = (bx - ax) / l;
+      const q = [[ax + ux * ka, ay, az + uz * ka], [bx - ux * kb, by, bz - uz * kb], [bx + ux * kb, by, bz + uz * kb], [ax - ux * ka, ay, az - uz * ka]];
       for (const j of [0, 1, 2, 0, 3, 1]) put(...q[j], 1 + steep * 2);
     }
   }

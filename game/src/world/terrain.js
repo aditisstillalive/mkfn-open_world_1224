@@ -43,6 +43,9 @@ function rawHeight(x, z, w) {
   return h;
 }
 
+/** A river's half-width at (x, z): the banks swell and narrow along its course (the water drawn uses it too). */
+export const riverHalfWidth = (r, x, z) => r.width * 0.5 * (0.72 + 0.6 * valueNoise(x / 45, z / 45, 21));
+
 export function makeTerrain() {
   const N = GRID, H = new Float32Array(N * N), W = new Float32Array(N * N).fill(-1e4);
   const bog = new Uint8Array(N * N), region = new Uint8Array(N * N), w = new Float64Array(REGIONS.length);
@@ -63,7 +66,7 @@ export function makeTerrain() {
     T.rivers.push({ ...r, surf });
     each((x, z, k) => {
       // the banks wander: the stream's half-width swells and narrows along its course
-      const n = nearestOnRiver(r, x, z), hw = r.width * 0.5 * (0.72 + 0.6 * valueNoise(x / 45, z / 45, 21)), valley = hw + r.valley;
+      const n = nearestOnRiver(r, x, z), hw = riverHalfWidth(r, x, z), valley = hw + r.valley;
       if (n.d > valley) return;
       const s = lerp(surf[n.i], surf[n.i + 1], n.t), depth = lerp(r.pts[n.i][2], r.pts[n.i + 1][2], n.t);
       const bankT = smooth(hw, valley, n.d);

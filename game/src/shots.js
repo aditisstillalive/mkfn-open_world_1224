@@ -157,7 +157,7 @@ export function setupShot(g, name, over = {}) {
   p.mounted = !!s.mounted; p.speed = s.speed ?? (s.lastStone ? 0 : s.mounted ? 7 : 2.2); p.stride = 1.3; p.ground = 'road';
   const c = Math.cos(ph), sn = Math.sin(ph), q = p.pony, [ox, oz] = s.pony || [0, 0];
   q.x = p.x + ox * c + oz * sn; q.z = p.z - ox * sn + oz * c;
-  Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: ph + (s.ponyTurn || 0), speed: s.mounted ? 7 : 0, stride: 1.3 });
+  Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: ph + (s.ponyTurn || 0), speed: s.mounted ? p.speed : 0, stride: 1.3 });
   if (s.walkers) poseWalkers(g, s, i0);
   // or travellers of one link, as the game spawns them, spaced down its path from the end at `from`
   if (s.onLink) {

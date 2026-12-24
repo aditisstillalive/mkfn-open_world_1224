@@ -125,7 +125,7 @@ function buildHedges(R, g, only = -1) {
       const k = n >> 1, [tx, ty, tz] = J[k], sc = 0.7 + (r - 0.88) * 6;
       if (r > 0.88 && on[k] && on[k - 1]) b.cyl(tx, ty - 0.2, tz, 0.45 * sc, 0.3 * sc, 5 * sc, 5, [0.38, 0.28, 0.19], 0, false).sphere(tx, ty + 6.5 * sc, tz, 3 * sc, [0.3, 0.44, 0.2], 6, 0.6 + r);
     });
-    for (const [x, z] of stacks) if (Math.hypot(x - v.x, z - v.z) < 200 && !worn(x, z)) b.cyl(x, T.heightAt(x, z) - 0.2, z, 1.1, 1, 1.4, 5, [0.78, 0.66, 0.34], 0, false).cyl(x, T.heightAt(x, z) + 1.2, z, 1, 0, 1, 5, [0.72, 0.6, 0.3], 0, false);
+    for (const [x, z] of stacks) if (Math.hypot(x - v.x, z - v.z) < 200 && !worn(x, z) && T.waterDepthAt(x, z) <= 0) b.cyl(x, T.heightAt(x, z) - 0.2, z, 1.1, 1, 1.4, 5, [0.78, 0.66, 0.34], 0, false).cyl(x, T.heightAt(x, z) + 1.2, z, 1, 0, 1, 5, [0.72, 0.6, 0.3], 0, false);
     if (R.hedges[vi]) dropMesh(R.gl, R.hedges[vi].m);
     R.hedges[vi] = { m: makeMesh(R.gl, b.data()), x: v.x, y: T.heightAt(v.x, v.z), z: v.z, kept };
   });
@@ -281,7 +281,7 @@ export function drawFrame(R, g, cam, w, h) {
   }
   // up to ten sheep graze the meadows in sight
   let flock = 0;
-  for (const [x, z, h] of R.fields.sheep) if (flock < 10 && Math.hypot(x - cam.eye[0], z - cam.eye[2]) < 120 && inFrustum(x, T.heightAt(x, z), z, 2) && g.wear.at(x, z) < 30 && ++flock) figure(R.sheep, x, T.heightAt(x, z), z, h + Math.sin(g.time * 0.2 + x) * 0.4, 0, 0);
+  for (const [x, z, h] of R.fields.sheep) if (flock < 10 && Math.hypot(x - cam.eye[0], z - cam.eye[2]) < 120 && inFrustum(x, T.heightAt(x, z), z, 2) && g.wear.at(x, z) < 30 && T.waterDepthAt(x, z) <= 0 && ++flock) figure(R.sheep, x, T.heightAt(x, z), z, h + Math.sin(g.time * 0.2 + x) * 0.4, 0, 0);
   for (const v of g.villagers) figure(R.folk[v.type.id], v.x, T.heightAt(v.x, v.z), v.z, v.heading + Math.sin(g.time * 0.3 + v.x) * 0.6, g.time * 1.5, 0.15);
   const q = p.pony;
   figure(R.pony, q.x, q.y, q.z, q.heading, q.stride * 1.15, Math.min(1, q.speed / 4));

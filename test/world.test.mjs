@@ -237,3 +237,18 @@ test('the ground you wear into a road tells you so', () => {
   for (let s = 0; s < 90 * 60 && !said('Your path is now a road.'); s++) advance(g, { ...idle(), fwd: 1, camYaw: s % 240 < 120 ? 0 : Math.PI }, 1 / 60);
   assert.ok(said('Your trail is now a path.') && said('Your path is now a road.'), g.messages.map((m) => m.text).join(' | '));
 });
+
+test('an old save standing in what is now deep water is moved to dry ground it can leave; a good spot stays put', () => {
+  const g = fresh(), p = g.player;
+  Object.assign(p, { x: 1058, z: 1600 }); Object.assign(p.pony, { x: 1060, z: 1602 });
+  const back = makeGame();
+  assert.ok(restore(back, serialize(g), () => rebuildNetwork(back)));
+  const bp = back.player;
+  assert.ok(back.terrain.waterDepthAt(bp.x, bp.z) <= WADE_DEPTH && back.terrain.waterDepthAt(bp.pony.x, bp.pony.z) <= WADE_DEPTH);
+  const x0 = bp.x, z0 = bp.z;
+  for (let s = 0; s < 120; s++) advance(back, { ...idle(), fwd: 1, camYaw: Math.atan2(bp.x - 1058, bp.z - 1600) + Math.PI }, 1 / 60);
+  assert.ok(Math.hypot(bp.x - x0, bp.z - z0) > 1, 'the walker can step away');
+  const ok = makeGame(); Object.assign(ok.player, { x: 1000, z: 1560 }); Object.assign(ok.player.pony, { x: 1003, z: 1561 });
+  const again = makeGame(); assert.ok(restore(again, serialize(ok), () => rebuildNetwork(again)));
+  assert.deepEqual([again.player.x, again.player.z, again.player.pony.x, again.player.pony.z], [1000, 1560, 1003, 1561]);
+});
