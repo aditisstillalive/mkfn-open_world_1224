@@ -255,7 +255,7 @@ test('an old save standing in what is now deep water is moved to dry ground it c
 
 test('no road in any shot runs through deep water: over a built bridge it runs on the deck', async () => {
   const { setupShot } = await import('../game/src/shots.js');
-  for (const name of ['cover', 'bridge', 'map']) {
+  for (const name of ['cover', 'ford', 'bridge', 'map']) {
     const g = makeGame(); setupShot(g, name);
     for (const [key, L] of Object.entries(g.S.links)) for (let i = 1; i < L.path.length; i++) {
       const [ax, az] = L.path[i - 1], [bx, bz] = L.path[i], n = Math.ceil(Math.hypot(bx - ax, bz - az));
