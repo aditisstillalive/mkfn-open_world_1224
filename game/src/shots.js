@@ -20,7 +20,7 @@ const JOURNEY = [
   { route: ['wendlow', [1100, 1780], 'oldthorn'], passes: 3 },
   { route: ['chalkcombe', [470, 1400], 'greywether'], passes: 2 },
   { route: ['wendlow', [985, 1500], [1010, 1280], [1000, 1110], [1000, 1000], [1120, 920], 'twinfirs', [1440, 780], 'tarnby'], passes: 4 },
-  { route: ['tarnby', [1660, 640], 'tarnlight'], passes: 2 },
+  { route: ['tarnby', [1600, 620], [1660, 556], 'tarnlight'], passes: 2 },
   { route: ['reedmere', [1720, 1250], 'lanternmound'], passes: 2 },
 ];
 
@@ -83,10 +83,12 @@ const SHOTS = {
     frontier: [{ route: ['wendlow', [930, 1800], 'hollowarch'], passes: 4 }, { route: [[1152, 1615], [1150, 1635], [1147, 1655], [1144, 1680], [1140, 1709]], passes: 2 }],
     walkers: [['carter', 16, 1, -1.8], ['pedlar', 30, 1, 1.3], ['pilgrim', 50, -1, 0.6]],
     cairns: ['kettle', 'wendlow', 'millrise', 'oldthorn', 'heronpost', 'reedmere', 'chalkcombe'], track: 'reach:hollowarch' },
-  // a bridge the villagers built where your feet wore a way over the Wend: carts and folk crossing it in the afternoon
-  bridge: { hour: 11, weather: 'fair', frontier: { route: [[1004, 1000], [930, 1000], [820, 960], 'peatmill'], passes: 3 },
-    at: [1018, 1066], face: [940, 1036], pony: [2.6, 0.8], cam: { play: [-0.25, 0.2, 1] },
-    onLink: ['peatmill|wendlow', 4, [988, 1628], [['carter', 606, false], ['herbwife', 624, false], ['shepherd', 592, true], ['carter', 646, true]]],
+  // a bridge the villagers built where your feet wore a way over the Wend: riding onto it toward Wendlow in the late sun, carts and folk coming over
+  bridge: { hour: 17.1, weather: 'fair', frontier: [{ route: [[1004, 1000], [930, 1000], [820, 960], 'peatmill'], passes: 3 },
+      { route: [[992, 1078], [900, 1100], [800, 1130]], passes: 1.5 }, { route: [[1000, 1078], [1090, 1092], [1190, 1110]], passes: 1.5 },
+      { route: [[1012, 1000], [1100, 985], [1190, 1000]], passes: 1.5 }],
+    at: [1002, 1006], face: [996, 1060], mounted: true, speed: 1.5, ride: 1, cam: { play: [0, 0.14, -3] },
+    onLink: ['peatmill|wendlow', 4, [988, 1628], [['carter', 610, true], ['herbwife', 616, true], ['surveyor', 605, true]]],
     cairns: ['kettle', 'wendlow', 'twinfirs', 'millrise'], track: 'cairn:tarnby' },
   night: { hour: 21.6, weather: 'clear', onLeg: [0, 0.075, true], pony: [2.5, 2.5], cam: { play: [-0.1, 0.1, -1.5] },
     walkers: [['pilgrim', 10, 1, -1.4], ['lamplighter', 18, -1, 1.6], ['minstrel', 26, 1, 0.4], ['pilgrim', 34, -1, -1], ['pedlar', 22, 1, 3.2], ['herbwife', 30, -1, -3], ['messenger', 14, 1, 2.6], ['shepherd', 38, 1, 2.4]],
@@ -96,8 +98,8 @@ const SHOTS = {
       // a second way to Chalkcombe, by the arch: the map shows a choice
       { route: ['wendlow', [900, 1800], 'hollowarch', [640, 1720], [500, 1610], 'chalkcombe'], passes: 2.5 },
       { route: ['reedmere', [1690, 1200], [1640, 1012], [1600, 880], 'tarnby'], passes: 3 },
-      { route: ['tarnby', [1400, 650], 'fishershrine', [1200, 545], [1050, 528], [1000, 470], [995, 380], 'scarhold', [1000, 200], 'highcairn'], passes: 3 },
-      { route: ['greywether', [520, 1070], [500, 930], 'heatherbield', [580, 860], 'peatmill', [820, 960], [930, 1000]], passes: 3 },
+      { route: ['tarnby', [1470, 705], [1400, 650], 'fishershrine', [1200, 545], [1060, 556], [1004, 550], [997, 490], [995, 380], 'scarhold', [1000, 200], 'highcairn'], passes: 3 },
+      { route: ['greywether', [560, 1180], [520, 1070], [500, 930], 'heatherbield', [580, 860], 'peatmill', [820, 960], [930, 1000]], passes: 3 },
       { route: ['heatherbield', [360, 880], 'moortower', [240, 770], 'cragarch'], passes: 2 },
       { route: ['scarhold', [1120, 270], 'oldwatch'], passes: 2 }, { route: ['scarhold', [900, 360], 'frostneedle'], passes: 2 },
       { route: ['chalkcombe', [300, 1420], 'longbarrow'], passes: 2 }, { route: ['wendlow', [930, 1800], 'hollowarch'], passes: 2 }],
@@ -160,10 +162,16 @@ export function setupShot(g, name, over = {}) {
   p.mounted = !!s.mounted; p.speed = s.speed ?? (s.lastStone ? 0 : s.mounted ? 7 : 2.2); p.stride = 1.3;
   const c = Math.cos(ph), sn = Math.sin(ph), q = p.pony, [ox, oz] = s.pony || [0, 0];
   q.x = p.x + ox * c + oz * sn; q.z = p.z - ox * sn + oz * c;
-  // the HUD's ground word comes from the game's own rule, one step ahead along the heading
-  p.gait = p.mounted ? (p.speed > 5 ? 'gallop' : 'pony') : (p.speed > 3 ? 'run' : 'walk');
-  p.ground = groundAt(g, p.x, p.z, Math.sin(p.heading) * 0.5, Math.cos(p.heading) * 0.5, p.gait, g.rain).label;
   Object.assign(q, { y: g.terrain.heightAt(q.x, q.z), heading: ph + (s.ponyTurn || 0), speed: s.mounted ? p.speed : 0, stride: 1.3 });
+  // or `ride` seconds of real riding straight on, by the game's own rules: speed, stride and place are play's
+  if (s.ride) {
+    const input = { fwd: 1, side: 0, run: false, hold: false, camYaw: p.heading + Math.PI, pressed: {} };
+    for (let f = 0; f < s.ride * 60; f++) advance(g, input, 1 / 60);
+    g.messages = [];
+  }
+  // the HUD's ground word comes from the game's own rule, one step ahead along the heading
+  if (!s.ride) p.gait = p.mounted ? (p.speed > 5 ? 'gallop' : 'pony') : (p.speed > 3 ? 'run' : 'walk');
+  p.ground = groundAt(g, p.x, p.z, Math.sin(p.heading) * 0.5, Math.cos(p.heading) * 0.5, p.gait, g.rain).label;
   if (s.walkers) poseWalkers(g, s, i0);
   // or travellers of one link, as the game spawns them, spaced down its path from the end at `from`
   if (s.onLink) {

@@ -10,7 +10,7 @@ import { makeSkyState, stepSky, skyLighting } from './weather.js';
 import { buildTasks, updateTasks, currentTask, updateCarrying } from './tasks.js';
 import { PLACES, REGIONS, FORDS } from '../data/places.js';
 import { makeRng } from '../core/noise.js';
-import { makeFloodScratch, linkedGroups, cellOf, NET_RES } from '../world/roadNetwork.js';
+import { makeFloodScratch, linkedGroups, cellOf, NET_RES, pathLength } from '../world/roadNetwork.js';
 
 const STEP = 1 / 120, START = { x: 1010, z: 1752 };
 
@@ -50,6 +50,19 @@ export function rebuildNetwork(g, force = false) {
   g.netKey = key;
   markBridges(g);
   for (const e of updateNetwork(g.S, g.wear, g.bridgeMask, g.flood)) say(g, e);
+  // a road found through a bridge's cells runs on its deck: points within its span go onto the bridge's line, so no one wades beside it
+  for (const L of Object.values(g.S.links)) {
+    let moved = false;
+    L.path = L.path.map(([x, z]) => {
+      for (const { site, g: b } of g.bridges.geo) {
+        if (!(g.S.bridges[site.id] >= 1)) continue;
+        const t = (x - b.x) * b.ax + (z - b.z) * b.az, s = (x - b.x) * b.az - (z - b.z) * b.ax;
+        if (Math.abs(t) <= b.half + 4 && Math.abs(s) < 10) { moved = true; return [b.x + b.ax * t, b.z + b.az * t]; }
+      }
+      return [x, z];
+    });
+    if (moved) L.length = pathLength(L.path);
+  }
   for (const L of Object.values(g.S.links)) lightLink(L);
   g.joined = linkedGroups(g.S.links);
   const homeKey = `${reached}|${Object.keys(g.S.markets).length}`;

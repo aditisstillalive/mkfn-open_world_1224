@@ -223,19 +223,21 @@ export function buildLamp() {
 
 /** A stone bridge along local z from bank (z = -half, height ya) to bank (z = half, yb), arched by `rise`.
  *  Below progress 1 only the built deck segments, the arch ring and a scaffold stand. */
+// a village bridge in warm dressed stone: a sandy deck, pale parapet walls with a lighter coping that catches the sun
+const DECK = [0.7, 0.62, 0.5], WALL = [0.8, 0.72, 0.58], COPING = [0.9, 0.84, 0.72], ARCH = [0.6, 0.53, 0.43];
 export function buildBridge(half, progress, ya, yb, rise) {
   const b = new MeshBuilder(), seg = 16, done = Math.floor(seg * Math.min(1, progress)), span = 2 * half + 6, lo = Math.min(ya, yb);
   const y = (z) => { const t = z / half; return ya + (yb - ya) * (t + 1) / 2 + rise * (1 - t * t); };
   for (let i = 0; i < seg; i++) {
     const z0 = -half - 3 + (span * i) / seg, z1 = z0 + span / seg, zm = (z0 + z1) / 2, l = z1 - z0;
     b.at(0, y(zm), zm, 0, 1, -Math.atan2(y(z1) - y(z0), l));
-    if (i < done) { b.box(0, -0.45, 0, 7.6, 0.55, l + 0.12, STONE); for (const x of [-3.7, 3.7]) b.box(x, 0.05, 0, 0.4, 0.75, l + 0.12, DARKSTONE); }
+    if (i < done) { b.box(0, -0.45, 0, 7.6, 0.55, l + 0.12, DECK); for (const x of [-3.7, 3.7]) b.box(x, 0.05, 0, 0.4, 0.75, l + 0.12, WALL).box(x, 0.8, 0, 0.52, 0.12, l + 0.12, COPING); }
     else for (const x of [-3, 3]) b.box(x, -0.4, 0, 0.3, 0.3, l, WOOD);
     b.at();
   }
   // the arch ring under the span and two cutwaters standing in the stream
-  for (let i = 0; i <= 10; i++) { const z = -half * 0.8 + (1.6 * half * i) / 10; b.box(0, y(z) - 2.2, z, 7.2, 1.6, 1.6 * half / 10 + 0.1, DARKSTONE); }
-  for (const z of [-half * 0.45, half * 0.45]) b.box(0, lo - 5, z, 6.4, y(z) - lo + 3.2, 2.4, DARKSTONE);
+  for (let i = 0; i <= 10; i++) { const z = -half * 0.8 + (1.6 * half * i) / 10; b.box(0, y(z) - 2.2, z, 7.2, 1.6, 1.6 * half / 10 + 0.1, ARCH); }
+  for (const z of [-half * 0.45, half * 0.45]) b.box(0, lo - 5, z, 6.4, y(z) - lo + 3.2, 2.4, ARCH);
   if (progress < 1) for (const z of [-half * 0.6, 0, half * 0.6]) for (const x of [4.4, -4.4]) b.box(x, y(z) - 6, z, 0.25, 7, 0.25, WOOD);
   return b.data();
 }
