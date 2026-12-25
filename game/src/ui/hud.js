@@ -68,7 +68,14 @@ export function drawHud(H, g, cam, w, h, opts = {}) {
     if (cw > 0) {
       const sx = ((v[0] * m[0] + v[4] * m[1] + v[8] * m[2] + v[12]) / cw * 0.5 + 0.5) * W, sy = (0.5 - (v[1] * m[0] + v[5] * m[1] + v[9] * m[2] + v[13]) / cw * 0.5) * Hh - 14;
       const label = `${Math.round(dist)} m`; ctx.font = font('bold 13'); const lw = ctx.measureText(label).width + 14;
-      if (sy > 90) { panel(ctx, sx - lw / 2, sy - 16, lw, 21, 10); text(ctx, label, sx, sy, 'bold 13', INK, 'center'); }
+      // shown only whole on screen and clear of every HUD piece (4 px apart): task card, compass, message line, minimap and its tag, walker panel, journey strip
+      const bx = sx - lw / 2, by = sy - 16, bw = lw, bh = 21, gap = 4, mR = 72, mcx = W - mR - 16, mcy = mR + 14;
+      const hits = (x, y, w, h) => bx < x + w + gap && bx + bw > x - gap && by < y + h + gap && by + bh > y - gap;
+      const inMap = Math.hypot(Math.max(bx, Math.min(mcx, bx + bw)) - mcx, Math.max(by, Math.min(mcy, by + bh)) - mcy) < mR + gap;
+      const onScreen = bx >= gap && by >= gap && bx + bw <= W - gap && by + bh <= Hh - gap;
+      if (onScreen && !inMap && ![[14, 12, 340, stones ? 74 : 56], [W / 2 - 200, 9, 400, 30], [0, 62, W, 24], [mcx - 30, mcy + mR + 2, 60, 17], [14, Hh - 80, 220, 66], [0, Hh - 32, W, 20]].some((r) => hits(...r))) {
+        panel(ctx, bx, by, bw, bh, 10); text(ctx, label, sx, sy, 'bold 13', INK, 'center');
+      }
     }
     if (stones) {
       const n = g.S.cairns[id] || 0;
